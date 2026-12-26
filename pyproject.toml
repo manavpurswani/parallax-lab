@@ -1,0 +1,48 @@
+[project]
+name = "parallax-lab"
+version = "0.1.0"
+description = "A local lab that turns video into measured facts about objects: detection, tracking, counts and speeds, each with its error."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11,<3.13"
+dependencies = [
+  "supervision>=0.34,<0.35",
+  "trackers>=2.7,<2.8",
+  "numpy>=2.0",
+  "opencv-python>=4.10",
+  "fastapi>=0.115",
+  "uvicorn>=0.30",
+  "pydantic>=2.7",
+  "jsonschema>=4.22",
+  "python-multipart>=0.0.9",
+]
+
+[project.optional-dependencies]
+rfdetr = ["rfdetr>=1.14,<1.15"]
+# AGPL-3.0: kept optional and flagged on its model card. Do not install for closed-source or network-served use.
+ultralytics = ["ultralytics>=8.4"]
+
+[project.scripts]
+parallax = "parallax.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.6", "httpx>=0.27", "pre-commit>=3.7"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/parallax"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]
+ignore = ["E501", "B905"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

@@ -1,0 +1,23 @@
+id = "blob-synthetic"
+name = "Colour blob (synthetic scenes only)"
+family = "classical"
+task = "detection"
+connector = "blob"
+license = "MIT (this repository)"
+license_url = "https://github.com/manavpurswani/parallax-lab/blob/main/LICENSE"
+commercial_use = "yes"
+license_note = "Code in this repository. No learned weights."
+source_url = "https://github.com/manavpurswani/parallax-lab/blob/main/src/parallax/detectors/blob.py"
+classes = ["disc", "block"]
+input_size = "any"
+install = "built in"
+summary = "Finds saturated colour shapes on a grey ground. Made for the synthetic test scenes, where the true answer is known."
+weaknesses = [
+  "Useless on real footage: it only sees strongly coloured regions.",
+  "Two shapes that touch become one box (a merge).",
+  "Anything behind the pillar in the occlusion scene is missed, by design.",
+]
+
+[params]
+min_saturation = 90
+min_area = 60

@@ -1,0 +1,25 @@
+id = "rfdetr-small"
+name = "RF-DETR Small"
+family = "RF-DETR (Roboflow)"
+task = "detection"
+connector = "rfdetr"
+variant = "RFDETRSmall"
+weights_file = "rf-detr-small.pth"
+license = "Apache-2.0"
+license_url = "https://github.com/roboflow/rf-detr/blob/main/LICENSE"
+commercial_use = "yes"
+license_note = "The rfdetr package and the Nano, Small, Medium and Large detection weights are Apache 2.0. Atto, Femto, Pico, XL and 2XL are under Roboflow's PML 1.0 and are not offered here."
+license_checked = "2026-12-26"
+source_url = "https://github.com/roboflow/rf-detr"
+classes = "coco80"
+input_size = "512x512"
+install = "uv sync --extra rfdetr"
+summary = "Transformer detector trained on COCO (80 everyday classes: people, vehicles, animals, objects)."
+weaknesses = ["Not yet measured on your footage. Label a clip to measure it."]
+
+[published]
+source = "rfdetr 1.14.0 README (COCO val2017, T4 GPU latency)"
+coco_ap50 = 72.1
+coco_ap50_95 = 53.0
+latency_ms_t4 = 3.5
+params_millions = 32.1
