@@ -55,3 +55,18 @@ def test_calibration_check_fails_when_wrong():
     cal = Calibration(image_px=[(0, 0), (100, 0), (100, 100), (0, 100)], ground_m=[(0, 0), (10, 0), (10, 10), (0, 10)],
                       check={"a_px": [0, 0], "b_px": [100, 0], "distance_m": 12.0})
     assert not cal.check_result()["passed"]
+
+
+def test_in_side_matches_the_drawn_label():
+    """The UI writes "in" on the side the unit normal (-dy, dx) points to. Ending there must count as in."""
+    import math
+
+    for a, b in [((320, 10), (320, 350)), ((10, 200), (600, 200)), ((50, 50), (400, 300))]:
+        line = Line(id="L", a=a, b=b)
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        n = (-dy / math.hypot(dx, dy), dx / math.hypot(dx, dy))
+        mid = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+        inside = (mid[0] + 20 * n[0], mid[1] + 20 * n[1])
+        outside = (mid[0] - 20 * n[0], mid[1] - 20 * n[1])
+        assert line.crossing(outside, inside) == 1
+        assert line.crossing(inside, outside) == -1

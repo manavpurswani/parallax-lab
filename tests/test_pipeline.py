@@ -78,3 +78,20 @@ def test_retention_sweep_deletes_expired_non_test_clips(crossing):
     finally:
         ingest.update_video(meta["id"], test_set=True)
     assert crossing["id"] not in ingest.sweep_retention(apply=False)
+
+
+def test_rfdetr_classes_are_mapped_by_name_not_by_coco_id():
+    """RF-DETR class_id is a COCO category id (person=1, handbag=31); class_names is an 80-name list."""
+    import numpy as np
+    import supervision as sv
+
+    from parallax.detectors import COCO80, ModelUnavailable
+    from parallax.detectors.rfdetr_det import class_indices
+
+    det = sv.Detections(xyxy=np.zeros((3, 4)), confidence=np.ones(3), class_id=np.array([1, 3, 31]),
+                        data={"class_name": np.array(["person", "car", "handbag"])})
+    idx = class_indices(det, list(COCO80))
+    assert [COCO80[i] for i in idx] == ["person", "car", "handbag"]
+    bare = sv.Detections(xyxy=np.zeros((1, 4)), confidence=np.ones(1), class_id=np.array([1]))
+    with pytest.raises(ModelUnavailable):
+        class_indices(bare, list(COCO80))

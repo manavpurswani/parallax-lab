@@ -73,6 +73,7 @@ export type ModelCard = {
   available: boolean;
   reason: string | null;
   published?: Record<string, number | string>;
+  measured?: { source: string; fps_mps?: number; fps_cpu?: number };
 };
 
 export type TrackerSetting = { name: string; type: "int" | "float" | "bool" | "str"; default: unknown; choices?: string[] };

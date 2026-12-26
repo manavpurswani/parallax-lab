@@ -129,6 +129,7 @@ export function RunPanel({ ctx }: { ctx: Ctx }) {
                 <span className="row" style={{ gap: 6 }}>
                   <strong>{m.name}</strong>
                   <span className={`chip ${m.license_flag ? "warn" : "plain"}`} title={m.license_note}>{m.license}</span>
+                  {m.measured?.fps_mps && <span className="chip plain num" title={m.measured.source}>{Math.round(m.measured.fps_mps)} fps on M4 Pro</span>}
                   {!m.available && <span className="chip bad">Not installed</span>}
                 </span>
                 {m.id === modelId && <span className="subtle">{m.summary}</span>}

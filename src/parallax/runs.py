@@ -100,7 +100,8 @@ def library_versions() -> dict:
 def _detections_cache(video: dict, det_info: dict, start: int, end: int) -> Path:
     key = sha256_json({"video": video["sha256"], "model": det_info["model_id"], "version": det_info["version"],
                        "weights": det_info.get("weights_sha256"), "params": det_info.get("params"),
-                       "floor": DETECTION_FLOOR, "range": [start, end]})[:24]
+                       "floor": DETECTION_FLOOR, "range": [start, end],
+                       "connector_revision": det_info.get("connector_revision", 1)})[:24]
     return paths.sub("cache", "detections") / f"{key}.npz"
 
 

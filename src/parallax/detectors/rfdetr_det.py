@@ -43,6 +43,28 @@ def _weights_path(card: dict) -> Path | None:
     return Path(get_model_cache_dir()) / name if name else None
 
 
+# 2: classes mapped by name (revision 1 read COCO category ids as list indices)
+CONNECTOR_REVISION = 2
+
+
+def class_indices(det, class_names: list[str]) -> np.ndarray:
+    """Indices into class_names for each detection.
+
+    RF-DETR's `class_id` holds COCO category ids (1-based, with gaps: person is 1, handbag is 31),
+    not positions in its 80-name `class_names` list. Measured on 2026-12-26 with rfdetr 1.14.0 on a
+    public-domain street photo: reading class_id as a list index turned people into bicycles and
+    cars into motorcycles. The detections also carry `data["class_name"]`, so map by name.
+    """
+    names = (getattr(det, "data", None) or {}).get("class_name")
+    if names is None:
+        raise ModelUnavailable("RF-DETR returned detections without class names; refusing to guess class indices")
+    lookup = {n: i for i, n in enumerate(class_names)}
+    try:
+        return np.array([lookup[str(n)] for n in names], dtype=np.int32)
+    except KeyError as e:
+        raise ModelUnavailable(f"RF-DETR returned a class {e} that is not in its class list") from e
+
+
 class RFDETRDetector:
     def __init__(self, card: dict, device: str):
         self.card = card
@@ -78,9 +100,8 @@ class RFDETRDetector:
         det = self.model.predict(rgb, threshold=threshold)
         if det is None or len(det) == 0:
             return FrameDetections.empty()
-        return FrameDetections(
-            det.xyxy.astype(np.float32), det.confidence.astype(np.float32), det.class_id.astype(np.int32)
-        )
+        return FrameDetections(det.xyxy.astype(np.float32), det.confidence.astype(np.float32),
+                               class_indices(det, self.class_names))
 
     def info(self) -> dict:
         return {
@@ -91,4 +112,6 @@ class RFDETRDetector:
             "weights_sha256": self._weights_hash,
             "device": self.device,
             "torch": md.version("torch"),
+            # bump when the connector's output changes, so cached detections from older code are not reused
+            "connector_revision": CONNECTOR_REVISION,
         }

@@ -23,3 +23,7 @@ coco_ap50 = 72.1
 coco_ap50_95 = 53.0
 latency_ms_t4 = 3.5
 params_millions = 32.1
+
+[measured]
+source = "parallax-lab, 2026-12-26, rfdetr 1.14.0, torch 2.16.0, Apple M4 Pro 48 GB. One 640x360 frame at a time through predict(), after 5 warm-up frames, 60 frames."
+fps_mps = 40.7
