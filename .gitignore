@@ -1,0 +1,13 @@
+# Local only: session state and the dev log stay off GitHub
+HANDOFF.md
+docs/dev-log/
+
+# Data and secrets (see CLAUDE.md conventions)
+data/
+.env
+.env.*
+!.env.example
+
+__pycache__/
+.venv/
+.DS_Store
