@@ -210,7 +210,7 @@ def ingest(
             "The source's terms forbid analysis, so the clip was not stored. "
             "Use footage you filmed or footage whose license allows analysis."
         )
-    pr = probe(src)
+    probe(src)  # refuse unreadable files before hashing or copying them
     source_hash = sha256_file(src)
     vid = source_hash[:16]
     folder = paths.videos_dir() / vid

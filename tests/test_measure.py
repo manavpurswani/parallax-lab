@@ -1,0 +1,69 @@
+import pytest
+
+from parallax import measure, runs, synth
+
+
+def _geo(meta, **kw):
+    s = meta["synthetic"]
+    return measure.Geometry(lines=[{"id": "L1", "a": s["line"][0], "b": s["line"][1]}],
+                            zones=[{"id": "Z1", "polygon": s["zone"]}] if s["zone"] else [], anchor="center", **kw)
+
+
+def test_counts_match_truth_with_sort(crossing, crossing_run):
+    a = measure.analyze(crossing_run["run_id"], _geo(crossing, bucket_s=5))
+    line = a["lines"][0]
+    assert line["status"] == "validated"
+    assert line["true_total"] == 8
+    assert line["total"] == 8 and line["count_error"] == 0
+    by = {(s["class"], s["direction"]): (s["total"], s["true_total"]) for s in line["series"]}
+    assert by[("disc", "in")] == (2, 2) and by[("block", "out")] == (3, 3)
+    assert all(p["low"] <= p["value"] <= p["high"] for s in line["series"] for p in s["points"])
+
+
+def test_uncalibrated_speeds_are_pixels(crossing, crossing_run):
+    a = measure.analyze(crossing_run["run_id"], _geo(crossing))
+    assert a["speed_unit"] == "px/s"
+    assert all(s["unit"] == "px/s" for s in a["speeds"])
+
+
+def test_speed_on_calibrated_perspective_scene_is_within_5_percent():
+    meta = synth.ingest_scene("perspective")
+    r = runs.execute(runs.RunSpec(video_id=meta["id"], model_id="blob-synthetic", tracker="ocsort"))
+    c = meta["synthetic"]["calibration"]
+    cal = {"image_px": c["image_px"], "ground_m": c["ground_m"],
+           "check": {"a_px": c["image_px"][0], "b_px": c["image_px"][1], "distance_m": 19.0}}
+    a = measure.analyze(r["run_id"], measure.Geometry(calibration=cal, anchor="center"))
+    assert a["speed_unit"] == "m/s" and a["calibration_check"]["passed"]
+    sc = a["speed_check"]
+    assert sc and len(sc["tracks"]) >= 5
+    assert sc["max_abs_relative_error"] < 0.05
+
+
+def test_failed_calibration_check_falls_back_to_pixels_and_says_so():
+    meta = synth.ingest_scene("perspective")
+    r = runs.list_runs(meta["id"])[0]
+    c = meta["synthetic"]["calibration"]
+    cal = {"image_px": c["image_px"], "ground_m": c["ground_m"],
+           "check": {"a_px": c["image_px"][0], "b_px": c["image_px"][1], "distance_m": 25.0}}
+    a = measure.analyze(r["run_id"], measure.Geometry(calibration=cal, anchor="center"))
+    assert not a["calibration_check"]["passed"] and a["speed_unit"] == "px/s"
+
+
+def test_dwell_stays_have_ranges():
+    meta = synth.ingest_scene("dwell")
+    r = runs.execute(runs.RunSpec(video_id=meta["id"], model_id="blob-synthetic", tracker="sort"))
+    a = measure.analyze(r["run_id"], measure.Geometry(zones=[{"id": "Z", "polygon": meta["synthetic"]["zone"]}],
+                                                      anchor="center"))
+    z = a["zones"][0]
+    truth = sorted(s["dwell_s"] for s in meta["synthetic"]["zone_stays"])
+    got = sorted(s["dwell_s"] for s in z["stays"] if not s["partial"])
+    assert len(got) == len(truth)
+    for g, t in zip(got, truth):
+        assert abs(g - t) <= 0.2
+    assert all(s["low_s"] <= s["dwell_s"] <= s["high_s"] for s in z["stays"])
+
+
+def test_duplicate_geometry_ids_rejected(crossing, crossing_run):
+    with pytest.raises(ValueError):
+        measure.analyze(crossing_run["run_id"], measure.Geometry(
+            lines=[{"id": "A", "a": [0, 0], "b": [1, 1]}], zones=[{"id": "A", "polygon": [[0, 0], [1, 0], [1, 1]]}]))

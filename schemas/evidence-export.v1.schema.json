@@ -1,0 +1,150 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/manavpurswani/parallax-lab/schemas/evidence-export.v1.schema.json",
+  "title": "parallax-lab evidence export, version 1",
+  "description": "Aggregated, measured time series from one camera clip, with uncertainty, provenance, source terms and the quality gates the lab checked. Contains no images. See docs/EXPORT-FORMAT.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "version", "export_id", "exported_at", "producer", "run_id", "analysis_id", "source",
+               "time_basis", "series", "uncertainty", "provenance", "gates", "contains_images"],
+  "properties": {
+    "format": {"const": "parallax.evidence-export"},
+    "version": {"type": "string", "pattern": "^1\\.\\d+\\.\\d+$"},
+    "export_id": {"type": "string", "pattern": "^ex-[A-Za-z0-9-]+$"},
+    "exported_at": {"type": "string", "format": "date-time"},
+    "producer": {
+      "type": "object",
+      "required": ["name", "version"],
+      "properties": {
+        "name": {"const": "parallax-lab"},
+        "version": {"type": "string"},
+        "commit": {"type": ["string", "null"]}
+      }
+    },
+    "run_id": {"type": "string"},
+    "analysis_id": {"type": "string"},
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["video_sha256", "origin", "owner", "terms", "terms_checked", "analysis_allowed",
+                   "derived_storage_allowed", "synthetic"],
+      "properties": {
+        "video_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "stream_id": {"type": ["string", "null"]},
+        "camera": {"type": ["string", "null"]},
+        "origin": {"type": "string", "minLength": 1},
+        "owner": {"type": "string", "minLength": 1},
+        "terms": {"type": "string", "minLength": 1},
+        "terms_checked": {"type": "string", "format": "date"},
+        "analysis_allowed": {"const": "yes"},
+        "derived_storage_allowed": {"const": "yes"},
+        "license": {"type": ["string", "null"]},
+        "synthetic": {"type": "boolean"}
+      }
+    },
+    "time_basis": {
+      "type": "object",
+      "required": ["kind", "clip_start"],
+      "properties": {
+        "kind": {"enum": ["clip_offset", "wall_clock"]},
+        "clip_start": {"type": ["string", "null"], "format": "date-time"},
+        "note": {"type": "string"}
+      }
+    },
+    "series": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["series_id", "kind", "target", "class", "direction", "unit", "statistic", "bucket_seconds",
+                     "status", "points"],
+        "properties": {
+          "series_id": {"type": "string"},
+          "kind": {"enum": ["line_count", "speed"]},
+          "target": {
+            "type": "object",
+            "required": ["type", "id"],
+            "properties": {
+              "type": {"enum": ["line", "zone", "scene"]},
+              "id": {"type": "string"},
+              "name": {"type": "string"}
+            }
+          },
+          "class": {"type": "string"},
+          "direction": {"enum": ["in", "out", null]},
+          "unit": {"enum": ["count", "m/s"]},
+          "statistic": {"enum": ["sum", "median"]},
+          "bucket_seconds": {"type": "number", "exclusiveMinimum": 0},
+          "status": {"enum": ["validated", "validated elsewhere"]},
+          "points": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["start_offset_s", "end_offset_s", "value", "low", "high", "gap"],
+              "properties": {
+                "start_offset_s": {"type": "number", "minimum": 0},
+                "end_offset_s": {"type": "number", "minimum": 0},
+                "start": {"type": ["string", "null"], "format": "date-time"},
+                "end": {"type": ["string", "null"], "format": "date-time"},
+                "value": {"type": ["number", "null"]},
+                "low": {"type": ["number", "null"]},
+                "high": {"type": ["number", "null"]},
+                "gap": {"type": "boolean"},
+                "gap_seconds": {"type": "number", "minimum": 0}
+              }
+            }
+          }
+        }
+      }
+    },
+    "uncertainty": {
+      "type": "object",
+      "required": ["method", "condition_flags", "condition_mismatch"],
+      "properties": {
+        "method": {"type": "string"},
+        "measured_count_error": {"type": ["object", "null"]},
+        "speed_check": {"type": ["object", "null"]},
+        "condition_flags": {"type": "array", "items": {"type": "string"}},
+        "validated_conditions": {"type": "array", "items": {"type": "string"}},
+        "condition_mismatch": {"type": "boolean"}
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "required": ["run_record_sha256", "video_sha256", "frame_range", "model", "tracker", "threshold", "geometry",
+                   "calibration", "code", "libraries"],
+      "properties": {
+        "run_record_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "analysis_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "video_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "frame_range": {"type": "array", "items": {"type": "integer"}, "minItems": 2, "maxItems": 2},
+        "model": {"type": "object", "required": ["id", "name", "version", "license"]},
+        "tracker": {"type": "object", "required": ["name", "version", "settings"]},
+        "threshold": {"type": "number"},
+        "classes": {"type": ["array", "null"]},
+        "geometry": {"type": "object"},
+        "calibration": {"type": ["object", "null"]},
+        "code": {"type": "object"},
+        "libraries": {"type": "object"},
+        "hardware": {"type": "object"}
+      }
+    },
+    "gates": {
+      "type": "array",
+      "minItems": 4,
+      "items": {
+        "type": "object",
+        "required": ["id", "passed", "detail"],
+        "properties": {
+          "id": {"enum": ["terms", "measured_error", "gaps", "calibration"]},
+          "passed": {"type": "boolean"},
+          "detail": {"type": "string"}
+        }
+      }
+    },
+    "contains_images": {"const": false}
+  }
+}
