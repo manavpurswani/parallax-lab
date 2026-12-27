@@ -1,6 +1,7 @@
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { About } from "./components/About";
+import { ApiRef } from "./components/ApiRef";
 import { Benchmark } from "./components/Benchmark";
 import { Exports } from "./components/Exports";
 import { Library } from "./components/Library";
@@ -71,11 +72,12 @@ export function App() {
     if (route.startsWith("/benchmark")) return { key: "bench", el: <Benchmark /> };
     if (route.startsWith("/exports")) return { key: "exports", el: <Exports /> };
     if (route.startsWith("/about")) return { key: "about", el: <About /> };
+    if (route.startsWith("/api")) return { key: "api", el: <ApiRef /> };
     return { key: "home", el: <Library /> };
   }, [route]);
 
   useEffect(() => {
-    const titles: Record<string, string> = { home: "Clips", bench: "Tracker benchmark", exports: "Exports", about: "What the lab refuses", clip: "Clip" };
+    const titles: Record<string, string> = { home: "Clips", bench: "Tracker benchmark", exports: "Exports", about: "What the lab refuses", clip: "Clip", api: "API" };
     document.title = `${titles[page.key]} · parallax-lab`;
   }, [page.key]);
 
@@ -105,7 +107,7 @@ export function App() {
         <footer className="footer">
           <span>Runs on this computer. Nothing is uploaded anywhere.</span>
           <a href="#/about">What the lab refuses to do</a>
-          <a href="/api/docs" target="_blank" rel="noreferrer">API reference</a>
+          <a href="#/api">API</a>
         </footer>
         <div className="toast-wrap" role="status" aria-live="polite">
           <AnimatePresence initial={false}>

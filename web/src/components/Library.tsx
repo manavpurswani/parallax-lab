@@ -293,13 +293,13 @@ function AddClip({ onAdded }: { onAdded: (v: Video) => void }) {
           </label>
         </div>
         <div className="grid2">
-          <fieldset className="card flat" style={{ padding: 12 }}>
+          <fieldset className="radio-group">
             <legend>Do the terms allow analysing it?</legend>
             {["yes", "no", "unknown"].map((o) => (
               <label key={o} className="check"><input type="radio" name="analysis" checked={form.analysis_allowed === o} onChange={() => set("analysis_allowed", o)} /> {o === "unknown" ? "I don't know" : o[0].toUpperCase() + o.slice(1)}</label>
             ))}
           </fieldset>
-          <fieldset className="card flat" style={{ padding: 12 }}>
+          <fieldset className="radio-group">
             <legend>Do they allow storing counts made from it?</legend>
             {["yes", "no", "unknown"].map((o) => (
               <label key={o} className="check"><input type="radio" name="derived" checked={form.derived_storage_allowed === o} onChange={() => set("derived_storage_allowed", o)} /> {o === "unknown" ? "I don't know" : o[0].toUpperCase() + o.slice(1)}</label>

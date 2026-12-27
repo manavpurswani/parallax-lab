@@ -48,7 +48,7 @@ from .util import safe_id
 MAX_UPLOAD_BYTES = int(os.environ.get("PARALLAX_MAX_UPLOAD_MB", "2048")) * 1024 * 1024
 ALLOWED_HOSTS = {"127.0.0.1", "localhost"}
 
-app = FastAPI(title="parallax-lab", version=__version__, docs_url="/api/docs", redoc_url=None,
+app = FastAPI(title="parallax-lab", version=__version__, docs_url=None, redoc_url=None,  # Swagger UI loads from a CDN, which the CSP and offline use rule out; see #/api
               openapi_url="/api/openapi.json")
 
 _jobs: dict[str, dict] = {}

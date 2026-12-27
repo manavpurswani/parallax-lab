@@ -45,7 +45,7 @@ Press **Open the demo scene** on the first page. It generates a synthetic clip o
 | Robot | Robot tab | A point robot that avoids objects, waits for a crossing to clear, or follows a non-person object, driven by the run's world-state stream, with optional injected tracking errors |
 | Benchmark | Benchmark page | All trackers on MOT17 with identical public detections |
 
-Everything in the interface is also in the API (`http://127.0.0.1:4490/api/docs`) and on the command line: `uv run parallax --help`.
+Everything in the interface is also in the API (listed at `http://127.0.0.1:4490/#/api`, OpenAPI at `/api/openapi.json`) and on the command line: `uv run parallax --help`.
 
 ## Formats
 
