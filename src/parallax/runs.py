@@ -339,7 +339,7 @@ def delete_run(run_id: str) -> None:
 def reproduce(run_id: str, progress=None) -> dict:
     """Re-run from the record alone and compare outputs. Detections are recomputed, not read from cache."""
     rec = get_record(run_id)
-    spec = RunSpec(**rec["spec"])
+    spec = RunSpec(**(rec["spec"] | {"note": f"Reproduction of {run_id}"}))
     cache = paths.sub("cache", "detections") / rec["detections_cache"]["file"]
     moved = None
     if cache.exists():
@@ -355,7 +355,8 @@ def reproduce(run_id: str, progress=None) -> dict:
                 moved.replace(cache)
     a = get_tracks(run_id)["frames"]
     b = get_tracks(new["run_id"])["frames"]
-    identical = new["outputs"]["tracks.json"] == rec["outputs"]["tracks.json"]
+    # pred.txt holds only frames, ids, boxes and scores; tracks.json also names its own run id
+    identical = new["outputs"]["pred.txt"] == rec["outputs"]["pred.txt"] and a == b
     max_dev = 0.0
     same_ids = len(a) == len(b)
     if same_ids:

@@ -24,7 +24,7 @@ A lab that turns video into structured, measured facts: what is in the scene, wh
 
 ## Interfaces
 - **Research engine** (`attest-engine`): export contract in `docs/VISION.md` section "Bridge to the evidence store". The lab never receives instructions from the engine. Exports with unknown source terms are refused.
-- **Terminal** (`meridian-terminal`): no direct connection; data reaches it only through the engine's store.
+- **Terminal** (`contrastia`): no direct connection; data reaches it only through the engine's store.
 - **World-state stream**: plain, documented, versioned format that anything can read.
 
 ## Proposed build order (owner has not approved this yet)

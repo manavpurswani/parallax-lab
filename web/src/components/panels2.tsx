@@ -410,7 +410,7 @@ function FailCard({ f, ctx }: { f: Failure; ctx: Ctx }) {
         <span className="box" style={{ left: `${(x1 / W) * 100}%`, top: `${(y1 / H) * 100}%`, width: `${((x2 - x1) / W) * 100}%`, height: `${((y2 - y1) / H) * 100}%`, borderColor: failColor(f.type) }} />
       </div>
       <div className="meta">
-        <strong style={{ color: failColor(f.type) }}>{FAIL_LABELS[f.type]}</strong>
+        <strong><i className="swatch" style={{ background: failColor(f.type) }} aria-hidden="true" />{FAIL_LABELS[f.type]}</strong>
         <span>{f.cause}</span>
         <span className="subtle num">frames {f.frame_start}{f.frame_end !== f.frame_start ? ` to ${f.frame_end}` : ""} · {who}</span>
       </div>

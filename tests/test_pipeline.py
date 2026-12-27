@@ -95,3 +95,11 @@ def test_rfdetr_classes_are_mapped_by_name_not_by_coco_id():
     bare = sv.Detections(xyxy=np.zeros((1, 4)), confidence=np.ones(1), class_id=np.array([1]))
     with pytest.raises(ModelUnavailable):
         class_indices(bare, list(COCO80))
+
+
+def test_reproduction_of_a_deterministic_run_is_exact(crossing_run):
+    from parallax import runs
+
+    rep = runs.reproduce(crossing_run["run_id"])
+    assert rep["verdict"] == "reproduced" and rep["max_box_deviation_px"] == 0
+    assert runs.get_record(rep["reproduction"])["spec"]["note"] == f"Reproduction of {crossing_run['run_id']}"

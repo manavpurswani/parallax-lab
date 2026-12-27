@@ -167,6 +167,12 @@ export function Workspace({ videoId }: { videoId: string }) {
     );
   }
 
+  const openTab = (id: TabId) => {
+    setTab(id);
+    if (id !== "draw" && id !== "label" && id !== "robot") setTool({ kind: "none" });
+    if (id !== "robot") setRobot(null);
+  };
+
   const hasTruth = !!video.synthetic || (video.labels?.length ?? 0) > 0;
 
   return (
@@ -204,11 +210,18 @@ export function Workspace({ videoId }: { videoId: string }) {
                 role="tab"
                 id={`tab-${t.id}`}
                 aria-selected={tab === t.id}
-                aria-controls={`panel-${t.id}`}
-                onClick={() => {
-                  setTab(t.id);
-                  if (t.id !== "draw" && t.id !== "label" && t.id !== "robot") setTool({ kind: "none" });
-                  if (t.id !== "robot") setRobot(null);
+                aria-controls={tab === t.id ? `panel-${t.id}` : undefined}
+                tabIndex={tab === t.id ? 0 : -1}
+                onClick={() => openTab(t.id)}
+                onKeyDown={(e) => {
+                  // ARIA tabs: arrows move between tabs, Home and End jump to the ends
+                  const i = TABS.findIndex((x) => x.id === t.id);
+                  const j = e.key === "ArrowRight" ? (i + 1) % TABS.length : e.key === "ArrowLeft" ? (i - 1 + TABS.length) % TABS.length : e.key === "Home" ? 0 : e.key === "End" ? TABS.length - 1 : -1;
+                  if (j < 0) return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  openTab(TABS[j].id);
+                  document.getElementById(`tab-${TABS[j].id}`)?.focus();
                 }}
               >
                 {t.label}

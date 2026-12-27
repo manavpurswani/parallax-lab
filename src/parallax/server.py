@@ -42,7 +42,7 @@ from . import (
 from .detectors import ModelUnavailable, availability, load_cards
 from .geometry import Calibration, CalibrationError
 from .privacy import REFUSAL_MESSAGES, PrivacyRefusal
-from .tracking import list_trackers
+from .tracking import clean_settings, list_trackers
 from .util import safe_id
 
 MAX_UPLOAD_BYTES = int(os.environ.get("PARALLAX_MAX_UPLOAD_MB", "2048")) * 1024 * 1024
@@ -364,6 +364,12 @@ def start_run(spec: runs.RunSpec):
     av = availability(cards[spec.model_id])
     if not av["available"]:
         _err(409, f"{cards[spec.model_id]['name']} cannot run: {av['reason']} The lab will not switch to another model.")
+    try:  # refuse bad or identifying tracker settings now, not halfway through a background job
+        clean_settings(spec.tracker, spec.tracker_settings)
+    except PrivacyRefusal as e:
+        _err(403, str(e))
+    except ValueError as e:
+        _err(422, str(e))
     job_ref: dict = {}
 
     def task(progress):

@@ -97,3 +97,11 @@ def test_follow_person_refused_over_http(client, crossing_run):
         assert "will not follow a person" in r.json()["detail"]
     finally:
         p.write_text(original)
+
+
+def test_identifying_tracker_settings_refused_before_the_job_starts(client, crossing):
+    base = {"video_id": crossing["id"], "model_id": "blob-synthetic", "tracker": "botsort"}
+    r = client.post("/api/runs", headers=H, json=base | {"tracker_settings": {"reid_model": "osnet"}})
+    assert r.status_code == 403 and "re-identification" in r.json()["detail"]
+    r = client.post("/api/runs", headers=H, json=base | {"tracker_settings": {"no_such_setting": 1}})
+    assert r.status_code == 422
