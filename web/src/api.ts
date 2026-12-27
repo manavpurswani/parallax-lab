@@ -173,6 +173,13 @@ export type LineResult = {
   near_line_track_ends: number;
   series: { class: string; direction: "in" | "out"; points: Point[]; total: number; true_total: number | null }[];
 };
+export type OccPoint = { bucket: number; start_s: number; end_s: number; value: number | null; seconds: number; low?: number; high?: number; true?: number };
+export type Occupancy = {
+  class: string;
+  status: "validated" | "validated elsewhere" | "unvalidated";
+  error: { scope: string; mean_error: number; sd_error: number; labelled_frames: number } | null;
+  points: OccPoint[];
+};
 export type Stay = { track: number; class: string; zone: string; dwell_s: number; low_s: number; high_s: number; partial: boolean; partial_reason: string | null; enter_frame: number };
 export type Speed = { track: number; class: string; unit: string; median: number; low: number; high: number; steps: number };
 export type Analysis = {
@@ -184,7 +191,7 @@ export type Analysis = {
   condition_flags: string[];
   validation: { this_clip: { label_version: number; kind: string } | null; pooled: { checks: number; true_events: number; relative_error_min: number; relative_error_max: number; conditions: string[] } | null };
   lines: LineResult[];
-  zones: { zone: { id: string; name: string; polygon: number[][] }; stays: Stay[]; complete_stays: number; partial_stays: number; mean_dwell_s: number | null; status: string }[];
+  zones: { zone: { id: string; name: string; polygon: number[][] }; stays: Stay[]; complete_stays: number; partial_stays: number; mean_dwell_s: number | null; status: string; occupancy_by_class?: Occupancy[] }[];
   speeds: Speed[];
   speed_check: { mean_abs_relative_error: number; max_abs_relative_error: number; true_within_range: number; tracks: { track: number; true_mps: number; measured_mps: number; relative_error: number }[] } | null;
 };

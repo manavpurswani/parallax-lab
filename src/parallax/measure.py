@@ -161,6 +161,95 @@ def occupancy_series(frames, zones: list[Zone], anchor: str, bucket_s: float, t0
     return out
 
 
+OCC_QUANTILES = (0.05, 0.95)
+
+
+def _frame_weights(frames, fps: float) -> list[float]:
+    """Seconds each frame stands for: the gap to the next frame, capped at two frame periods (longer gaps are
+    dropped-frame gaps, flagged separately and not filled in)."""
+    w = []
+    for i, fr in enumerate(frames):
+        nxt = frames[i + 1]["t"] if i + 1 < len(frames) else fr["t"] + 1 / fps
+        w.append(min(max(nxt - fr["t"], 0.0), 2 / fps))
+    return w
+
+
+def zone_counts_per_frame(frames, zones: list[Zone], anchor: str, class_names) -> dict:
+    """{zone_id: {class: {frame: objects inside}}} with zeros for frames where none are inside."""
+    out: dict = {z.id: defaultdict(dict) for z in zones}
+    present = sorted({class_names[int(o[5])] for fr in frames for o in fr["o"]})
+    for fr in frames:
+        for z in zones:
+            for cls in present:
+                out[z.id][cls][fr["f"]] = 0
+            for o in fr["o"]:
+                if z.contains(anchor_point(o, anchor)):
+                    out[z.id][class_names[int(o[5])]][fr["f"]] += 1
+    return out
+
+
+def occupancy_by_class(frames, counts: dict, bucket_s: float, t0: float, t_end: float, fps: float) -> dict:
+    """Time-weighted mean number of objects inside each zone, per class and bucket."""
+    n_buckets = max(1, math.ceil((t_end - t0) / bucket_s))
+    weights = _frame_weights(frames, fps)
+    out = {}
+    for zid, by_cls in counts.items():
+        out[zid] = {}
+        for cls, per_frame in by_cls.items():
+            num = np.zeros(n_buckets)
+            den = np.zeros(n_buckets)
+            for fr, w in zip(frames, weights):
+                b = min(n_buckets - 1, int((fr["t"] - t0) // bucket_s))
+                num[b] += w * per_frame.get(fr["f"], 0)
+                den[b] += w
+            out[zid][cls] = [{"bucket": i, "start_s": round(t0 + i * bucket_s, 3),
+                              "end_s": round(min(t_end, t0 + (i + 1) * bucket_s), 3),
+                              "mean": round(float(num[i] / den[i]), 4) if den[i] else None,
+                              "seconds": round(float(den[i]), 3)} for i in range(n_buckets)]
+    return out
+
+
+def _error_histogram(pred: dict, true: dict) -> dict[str, int]:
+    """Per-frame occupancy error (predicted minus true objects inside), as {error: frames}."""
+    h: dict[str, int] = defaultdict(int)
+    for f in set(pred) | set(true):
+        h[str(pred.get(f, 0) - true.get(f, 0))] += 1
+    return dict(h)
+
+
+def _error_stats(hist: dict[str, int]) -> dict | None:
+    """Mean and standard deviation of the per-frame occupancy error, plus its 5th and 95th percentiles."""
+    n = sum(hist.values())
+    if not n:
+        return None
+    vals = sorted((int(k), v) for k, v in hist.items())
+    mean = sum(e * c for e, c in vals) / n
+    sd = math.sqrt(sum(c * (e - mean) ** 2 for e, c in vals) / n)
+    qs = []
+    for q in OCC_QUANTILES:
+        acc = 0
+        for e, c in vals:
+            acc += c
+            if acc >= q * n:
+                qs.append(e)
+                break
+    return {"mean_error": round(mean, 4), "sd_error": round(sd, 4), "error_p05": qs[0], "error_p95": qs[1], "labelled_frames": n}
+
+
+def pooled_occupancy_error(model_id: str, tracker: str, cls: str, exclude_video: str | None = None) -> dict | None:
+    checks = [e for e in _load_validation() if e.get("kind") == "occupancy" and e["model"] == model_id
+              and e["tracker"] == tracker and e["video_id"] != exclude_video and cls in e["histograms"]]
+    if not checks:
+        return None
+    hist: dict[str, int] = defaultdict(int)
+    for e in checks:
+        for k, v in e["histograms"][cls].items():
+            hist[k] += v
+    return {"checks": len(checks), **_error_stats(hist),
+            "conditions": sorted({c for e in checks for c in e.get("conditions", [])}),
+            "videos": sorted({e["video_id"] for e in checks})}
+
+
 def track_speeds(tracks, cal: Calibration | None, anchor: str, class_names, fps: float, sensitivity_px: float,
                  seed: int = 0, min_steps: int = 5) -> list[dict]:
     rng = np.random.default_rng(seed)
@@ -238,8 +327,8 @@ def _record_validation(entry: dict) -> None:
 
 
 def pooled_count_error(model_id: str, tracker: str, exclude_video: str | None = None) -> dict | None:
-    checks = [e for e in _load_validation() if e["model"] == model_id and e["tracker"] == tracker
-              and e["video_id"] != exclude_video and e["true_total"] > 0]
+    checks = [e for e in _load_validation() if e.get("kind", "count") == "count" and e["model"] == model_id
+              and e["tracker"] == tracker and e["video_id"] != exclude_video and e["true_total"] > 0]
     if not checks:
         return None
     rel = [(e["pred_total"] - e["true_total"]) / e["true_total"] for e in checks]
@@ -361,13 +450,53 @@ def analyze(run_id: str, geo: Geometry) -> dict:
 
     zone_results = []
     occ = occupancy_series(frames, zones, geo.anchor, geo.bucket_s, t0, t_end)
+    pred_counts = zone_counts_per_frame(frames, zones, geo.anchor, class_names)
+    pred_occ = occupancy_by_class(frames, pred_counts, geo.bucket_s, t0, t_end, fps)
+    true_counts = true_occ = None
+    if gt and zones:
+        gt_frames, gt_classes, _ = gt
+        true_counts = zone_counts_per_frame(gt_frames, zones, geo.anchor, gt_classes)
+        true_occ = occupancy_by_class(gt_frames, true_counts, geo.bucket_s, t0, t_end, fps)
+    occ_histograms: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
     for z in zones:
         zs = [s for s in stays if s["zone"] == z.id]
         complete = [s for s in zs if not s["partial"]]
+        classes = sorted(set(pred_counts[z.id]) | (set(true_counts[z.id]) if true_counts else set()))
+        by_class = []
+        for cls in classes:
+            pts = pred_occ[z.id].get(cls) or [{**p, "mean": None if p["mean"] is None else 0.0}
+                                              for p in true_occ[z.id][cls]]
+            if true_counts is not None:
+                hist = _error_histogram(pred_counts[z.id].get(cls, {}), true_counts[z.id].get(cls, {}))
+                for k, v in hist.items():
+                    occ_histograms[cls][k] += v
+                err = {"scope": "this clip", **_error_stats(hist)}
+                status = "validated"
+            else:
+                pooled_occ = pooled_occupancy_error(rec["model"]["model_id"], rec["tracker"]["id"], cls,
+                                                    exclude_video=video["id"])
+                err = {"scope": "pooled", **pooled_occ} if pooled_occ else None
+                status = "validated elsewhere" if pooled_occ else "unvalidated"
+            points = []
+            for i, p in enumerate(pts):
+                m = p["mean"]
+                point = {"bucket": p["bucket"], "start_s": p["start_s"], "end_s": p["end_s"], "value": m,
+                         "seconds": p["seconds"]}
+                if m is not None and err:
+                    # remove the measured bias, then allow two per-frame standard deviations either way. Not divided
+                    # by the number of frames: errors persist across neighbouring frames, so they do not average out
+                    point["low"] = round(max(0.0, min(m, m - err["mean_error"] - 2 * err["sd_error"])), 4)
+                    point["high"] = round(max(m, m - err["mean_error"] + 2 * err["sd_error"]), 4)
+                if true_occ is not None:
+                    tp = true_occ[z.id].get(cls)
+                    point["true"] = tp[i]["mean"] if tp else 0.0
+                points.append(point)
+            by_class.append({"class": cls, "status": status, "error": err, "points": points})
         zone_results.append({"zone": z.to_dict(), "stays": zs, "complete_stays": len(complete),
                              "partial_stays": len(zs) - len(complete),
                              "mean_dwell_s": round(float(np.mean([s["dwell_s"] for s in complete])), 3) if complete else None,
                              "occupancy": occ[z.id],
+                             "occupancy_by_class": by_class,
                              "status": "validated" if gt else "unvalidated"})
 
     speed_check = _synthetic_speed_check(video, tracks, speeds, frames) if use_cal else None
@@ -394,12 +523,17 @@ def analyze(run_id: str, geo: Geometry) -> dict:
     folder = paths.runs_dir() / safe_id(run_id) / "analyses"
     write_json(folder / f"{analysis_id}.json", doc)
     if gt_counts and lines:
-        _record_validation({"analysis_id": analysis_id, "run_id": run_id, "video_id": video["id"],
+        _record_validation({"analysis_id": analysis_id, "kind": "count", "run_id": run_id, "video_id": video["id"],
                             "model": rec["model"]["model_id"], "tracker": rec["tracker"]["id"],
                             "pred_total": sum(r["total"] for r in line_results),
                             "true_total": sum(r["true_total"] or 0 for r in line_results),
                             "conditions": flags, "label_version": gt_counts["labels"]["label_version"],
                             "created_at": doc["created_at"]})
+    if gt and zones:
+        _record_validation({"analysis_id": f"{analysis_id}:occupancy", "kind": "occupancy", "run_id": run_id,
+                            "video_id": video["id"], "model": rec["model"]["model_id"], "tracker": rec["tracker"]["id"],
+                            "histograms": {c: dict(h) for c, h in occ_histograms.items()}, "conditions": flags,
+                            "label_version": gt[2]["label_version"], "created_at": doc["created_at"]})
     return doc
 
 

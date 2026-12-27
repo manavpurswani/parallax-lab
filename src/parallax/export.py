@@ -1,4 +1,8 @@
-"""Evidence-store export, format `parallax.evidence-export` version 1 (docs/EXPORT-FORMAT.md).
+"""Evidence-store export, format `parallax.evidence-export` (docs/EXPORT-FORMAT.md).
+
+The lab writes version 2.0.0: line counts, zone occupancy (time-weighted mean objects inside a zone per
+bucket) and calibrated speeds. Per-object dwell times are never exported. Version 1 files stay
+readable: `validate()` checks each file against the schema and rules of its own major version.
 
 The lab only writes an export when all four quality gates from VISION section 12 pass:
   1. terms: the source allows analysis AND storing derived counts (unknown means refuse);
@@ -25,8 +29,10 @@ from .runs import get_record
 from .util import new_id, now_iso, read_json, safe_id, sha256_file, sha256_json, write_json
 
 FORMAT = "parallax.evidence-export"
-VERSION = "1.0.0"
-SCHEMA_FILE = "evidence-export.v1.schema.json"
+VERSION = "2.0.0"
+SCHEMA_FILES = {"1": "evidence-export.v1.schema.json", "2": "evidence-export.v2.schema.json"}
+SCHEMA_FILE = SCHEMA_FILES["2"]
+WALL_CLOCK_TOLERANCE_S = 1.0
 
 
 class ExportRefused(Exception):
@@ -87,8 +93,32 @@ def build(run_id: str, analysis_id: str, include_speed: bool = True) -> tuple[di
                            "class": s["class"], "direction": s["direction"], "unit": "count", "statistic": "sum",
                            "bucket_seconds": an["geometry"]["bucket_s"], "status": line["status"], "points": pts})
 
-    speed_series = []
     skipped = []
+    occupancy_errors = []
+    for zr in an.get("zones", []):
+        z = zr["zone"]
+        for oc in zr.get("occupancy_by_class", []):
+            label = f"zone {z.get('name') or z['id']} ({oc['class']})"
+            if oc["status"] not in ("validated", "validated elsewhere"):
+                skipped.append(f"Occupancy for {label} is left out: it has not been measured on labelled footage.")
+                continue
+            pts = []
+            for p in oc["points"]:
+                gap = sum(max(0.0, min(p["end_s"], b) - max(p["start_s"], a)) for a, b in gaps)
+                pt = {"start_offset_s": p["start_s"], "end_offset_s": p["end_s"], "start": _iso(clip_start, p["start_s"]),
+                      "end": _iso(clip_start, p["end_s"]), "value": p["value"], "low": p.get("low"),
+                      "high": p.get("high"), "gap": gap > 0 or p["value"] is None}
+                if gap > 0:
+                    pt["gap_seconds"] = round(gap, 3)
+                pts.append(pt)
+            series.append({"series_id": f"{z['id']}:{oc['class']}:occupancy", "kind": "zone_occupancy",
+                           "target": {"type": "zone", "id": z["id"], "name": z.get("name") or ""},
+                           "class": oc["class"], "direction": None, "unit": "objects",
+                           "statistic": "time_weighted_mean", "bucket_seconds": an["geometry"]["bucket_s"],
+                           "status": oc["status"], "measured_error": oc["error"], "points": pts})
+            occupancy_errors.append({"zone": z["id"], "class": oc["class"], **oc["error"]})
+
+    speed_series = []
     if include_speed and an["speeds"]:
         sc = an.get("speed_check")
         if an["speed_unit"] != "m/s":
@@ -118,7 +148,7 @@ def build(run_id: str, analysis_id: str, include_speed: bool = True) -> tuple[di
         "Every exported series has an error measured on labelled footage." if series and not unvalidated else
         ("Not measured yet: " + ", ".join(unvalidated) + ". Label a segment of this clip, or of a similar clip "
          "with the same model and tracker, then analyse again.") if unvalidated else
-        "Nothing to export: draw a counting line first.")})
+        "Nothing to export: draw a counting line or a zone, and label a segment so its error can be measured.")})
     gates.append({"id": "gaps", "passed": True, "detail": (
         f"{len(gaps)} dropped-frame gaps; buckets that touch them are written with gap=true." if gaps else
         "No dropped frames found in the clip's timestamps.")})
@@ -151,19 +181,24 @@ def build(run_id: str, analysis_id: str, include_speed: bool = True) -> tuple[di
                    "license": terms.get("license"), "synthetic": bool(video.get("synthetic"))},
         "time_basis": {"kind": "wall_clock" if clip_start else "clip_offset",
                        "clip_start": _iso(clip_start, 0.0) if clip_start else None,
+                       "clip_start_source": (video.get("recorded_at_info") or {}).get("source") if clip_start else None,
+                       "clip_start_time_zone": (video.get("recorded_at_info") or {}).get("time_zone") if clip_start else None,
+                       "clip_start_confirmed_at": (video.get("recorded_at_info") or {}).get("confirmed_at") if clip_start else None,
                        "note": "Bucket times are seconds from the clip's first frame (container timestamps)."
                        + (" Wall-clock times use the recording start entered for the clip." if clip_start else
                           " The recording's wall-clock start was not entered.")},
         "series": series,
         "uncertainty": {
             "method": "Count ranges: measured count error on labelled frames (this clip, or pooled from clips analysed "
-                      "with the same model and tracker), plus crossings by low-confidence tracks. Speed ranges: box "
-                      "jitter and a calibration sensitivity test. See docs/UNCERTAINTY.md.",
+                      "with the same model and tracker), plus crossings by low-confidence tracks. Occupancy ranges: "
+                      "the bucket mean minus the measured per-frame bias, plus or minus two per-frame standard "
+                      "deviations. Speed ranges: box jitter and a calibration sensitivity test. See docs/UNCERTAINTY.md.",
             "measured_count_error": (
                 {"scope": "this clip", **this_clip,
                  "lines": [{"line": ln["line"]["id"], "predicted": ln["total"], "true": ln["true_total"],
                             "error": ln["count_error"]} for ln in an["lines"] if ln["true_total"] is not None]}
                 if this_clip else ({"scope": "pooled", **pooled} if pooled else None)),
+            "measured_occupancy_error": occupancy_errors or None,
             "speed_check": an.get("speed_check"),
             "condition_flags": an["condition_flags"],
             "validated_conditions": validated_conditions,
@@ -230,16 +265,38 @@ def get_export(export_id: str) -> dict:
     return read_json(p)
 
 
-def _schema() -> dict:
-    return json.loads((paths.schemas_dir() / SCHEMA_FILE).read_text())
+def _schema(major: str = "2") -> dict:
+    return json.loads((paths.schemas_dir() / SCHEMA_FILES[major]).read_text())
+
+
+def _keys(obj, path=""):
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            yield f"{path}/{k}", k
+            yield from _keys(v, f"{path}/{k}")
+    elif isinstance(obj, list):
+        for i, v in enumerate(obj):
+            yield from _keys(v, f"{path}/{i}")
+
+
+def _parse_dt(v: str) -> datetime:
+    return datetime.fromisoformat(v.replace("Z", "+00:00"))
 
 
 def validate(doc: dict) -> list[str]:
-    """Return a list of problems; empty means the export is valid. Schema first, then semantic rules."""
+    """Return a list of problems; empty means the export is valid. Schema first, then semantic rules.
+
+    Each file is checked against its own major version: 1.x files keep the version 1 schema and rules."""
     import jsonschema
 
+    if not isinstance(doc, dict) or doc.get("format") != FORMAT:
+        return [f"not a {FORMAT} document"]
+    major = str(doc.get("version", "")).split(".", 1)[0]
+    if major not in SCHEMA_FILES:
+        return [f"unsupported version {doc.get('version')!r}; this validator reads major versions "
+                f"{', '.join(sorted(SCHEMA_FILES))}"]
     problems: list[str] = []
-    validator = jsonschema.Draft202012Validator(_schema(), format_checker=jsonschema.FormatChecker())
+    validator = jsonschema.Draft202012Validator(_schema(major), format_checker=jsonschema.FormatChecker())
     for err in sorted(validator.iter_errors(doc), key=lambda e: list(e.absolute_path)):
         loc = "/".join(str(p) for p in err.absolute_path) or "(root)"
         problems.append(f"schema: {loc}: {err.message}")
@@ -280,6 +337,44 @@ def validate(doc: dict) -> list[str]:
                 problems.append(f"{s['series_id']} point {i}: needs low <= value <= high")
             if s["unit"] == "count" and (v < 0 or v != int(v)):
                 problems.append(f"{s['series_id']} point {i}: counts are whole numbers >= 0")
+            if s["unit"] == "objects" and (v < 0 or (lo is not None and lo < 0)):
+                problems.append(f"{s['series_id']} point {i}: occupancy cannot be negative")
+    if major == "2":
+        problems += _v2_rules(doc)
+    return problems
+
+
+def _v2_rules(doc: dict) -> list[str]:
+    problems = []
+    tb = doc["time_basis"]
+    if not doc["source"]["synthetic"] and tb["kind"] != "wall_clock":
+        problems.append("real footage needs wall-clock times: enter and confirm the recording start (Export tab)")
+    if tb["kind"] == "wall_clock":
+        if not tb.get("clip_start") or not tb.get("clip_start_source"):
+            problems.append("wall_clock exports need clip_start and clip_start_source")
+        else:
+            start = _parse_dt(tb["clip_start"])
+            for s in doc["series"]:
+                for i, p in enumerate(s["points"]):
+                    for key, off in (("start", p["start_offset_s"]), ("end", p["end_offset_s"])):
+                        if not p.get(key):
+                            problems.append(f"{s['series_id']} point {i}: wall_clock points need {key}")
+                            continue
+                        drift = abs((_parse_dt(p[key]) - start).total_seconds() - off)
+                        if drift > WALL_CLOCK_TOLERANCE_S:
+                            problems.append(f"{s['series_id']} point {i}: {key} disagrees with clip_start plus "
+                                            f"its offset by {drift:.1f} s")
+    elif tb.get("clip_start"):
+        problems.append("clip_offset exports must not carry a clip_start")
+    dwell = [path for path, k in _keys(doc) if "dwell" in k.lower()]
+    if dwell:
+        problems.append(f"dwell times are never exported (found {', '.join(dwell[:3])})")
+    for s in doc["series"]:
+        if s["kind"] == "zone_occupancy" and (s["unit"] != "objects" or s["statistic"] != "time_weighted_mean"
+                                              or s["target"]["type"] != "zone"):
+            problems.append(f"{s['series_id']}: occupancy is objects, time_weighted_mean, on a zone")
+        if s["kind"] == "line_count" and (s["unit"] != "count" or s["statistic"] != "sum"):
+            problems.append(f"{s['series_id']}: line counts are a sum of crossings")
     return problems
 
 

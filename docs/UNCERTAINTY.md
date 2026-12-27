@@ -20,6 +20,16 @@ For each line and each bucket, the count is the number of tracks whose anchor po
 
 When the true total falls outside the range, the interface says so in red. That is the lab telling you its error model is too optimistic for this footage.
 
+## Occupancy of a zone
+
+Occupancy is how many objects of a class are inside a zone, averaged over each bucket and weighted by time: every frame counts for the time until the next frame, capped at two frame periods so a dropped-frame gap is not filled in (the gap is flagged instead).
+
+The range comes from labelled frames. On every labelled frame the lab compares objects inside (predicted) with objects inside (labelled) and keeps the error, predicted minus true. The bucket's range is its mean minus the measured bias, plus or minus two standard deviations of that per-frame error. The spread is not divided by the number of frames in the bucket, because errors persist across neighbouring frames (a missed person stays missed for a while), so they do not average out the way independent errors would. That makes the range wide on purpose.
+
+With labels on this clip the status is "validated". Without them, the clip borrows the error pooled from other labelled clips analysed with the same model and tracker ("validated elsewhere", with their conditions). With neither, occupancy is "unvalidated" and is left out of exports.
+
+Exports carry occupancy only. How long any one object stayed (below) stays in the lab.
+
 ## Stays in a zone
 
 A stay starts on the first frame a track's anchor point is inside the zone and ends on the last. The range is plus or minus one frame at each end, because the true moment of entry lies between two frames. Stays cut off by the start or end of the clip, or by a track that was lost inside the zone, are marked as partial and left out of the mean.

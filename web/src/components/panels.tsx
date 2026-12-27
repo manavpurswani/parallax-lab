@@ -1,6 +1,6 @@
 import { motion } from "framer-motion";
 import { useEffect, useRef, useState } from "react";
-import { api, fmt, waitForJob, type Analysis, type Geometry, type Job, type ModelCard, type RunRecord, type TrackerInfo } from "../api";
+import { api, fmt, waitForJob, type Analysis, type Geometry, type Job, type ModelCard, type OccPoint, type Occupancy, type RunRecord, type TrackerInfo } from "../api";
 import { useToast } from "../App";
 import type { Ctx } from "./Workspace";
 
@@ -363,7 +363,7 @@ export function DrawPanel({ ctx }: { ctx: Ctx }) {
       </div>
       <div>
         <h3 className="section-label">Zones</h3>
-        {g.zones.length === 0 && <p className="subtle">None yet. A zone measures how long objects stay inside it.</p>}
+        {g.zones.length === 0 && <p className="subtle">None yet. A zone measures how many objects are inside it and how long they stay.</p>}
         {g.zones.map((z) => (
           <div key={z.id} className="row item-row">
             <input aria-label={`Name of zone ${z.id}`} value={z.name} onChange={(e) => setGeometry((p) => ({ ...p, zones: p.zones.map((x) => (x.id === z.id ? { ...x, name: e.target.value } : x)) }))} style={{ flex: 1, minWidth: 120 }} />
@@ -480,6 +480,44 @@ export function CountsPanel({ ctx }: { ctx: Ctx }) {
   );
 }
 
+// time-weighted average over the whole clip, from the per-bucket means
+function clipAverage(pts: OccPoint[], key: "value" | "low" | "high" | "true"): number | null {
+  let num = 0;
+  let den = 0;
+  for (const p of pts) {
+    const v = p[key];
+    if (v == null || p.seconds <= 0) continue;
+    num += v * p.seconds;
+    den += p.seconds;
+  }
+  return den ? num / den : null;
+}
+
+function OccupancyTable({ occ }: { occ: Occupancy[] }) {
+  const n = (v: number | null) => (v == null ? "n/a" : v.toFixed(2));
+  return (
+    <div className="table-wrap">
+      <table>
+        <caption className="subtle" style={{ textAlign: "left", captionSide: "top", paddingBottom: 6 }}>
+          Objects inside on average, weighted by time. Exports carry this, never individual stays.
+        </caption>
+        <thead><tr><th>Class</th><th className="n">Inside</th><th className="n">Range</th><th className="n">True</th><th>Error</th></tr></thead>
+        <tbody>
+          {occ.map((o) => (
+            <tr key={o.class}>
+              <td>{o.class}</td>
+              <td className="n">{n(clipAverage(o.points, "value"))}</td>
+              <td className="n">{o.error ? `${n(clipAverage(o.points, "low"))} to ${n(clipAverage(o.points, "high"))}` : "n/a"}</td>
+              <td className="n">{n(clipAverage(o.points, "true"))}</td>
+              <td><StatusChip status={o.status} /></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 function AnalysisView({ a, ctx }: { a: Analysis; ctx: Ctx }) {
   const pooled = a.validation.pooled;
   return (
@@ -530,6 +568,7 @@ function AnalysisView({ a, ctx }: { a: Analysis; ctx: Ctx }) {
             <span className="big">{z.mean_dwell_s == null ? "n/a" : fmt.dur(z.mean_dwell_s)}</span>
             <span className="range">mean stay · {z.complete_stays} complete, {z.partial_stays} cut off</span>
           </div>
+          {z.occupancy_by_class && z.occupancy_by_class.length > 0 && <OccupancyTable occ={z.occupancy_by_class} />}
           {z.stays.length > 0 && (
             <div className="table-wrap">
               <table>

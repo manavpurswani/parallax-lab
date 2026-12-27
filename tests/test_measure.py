@@ -67,3 +67,33 @@ def test_duplicate_geometry_ids_rejected(crossing, crossing_run):
     with pytest.raises(ValueError):
         measure.analyze(crossing_run["run_id"], measure.Geometry(
             lines=[{"id": "A", "a": [0, 0], "b": [1, 1]}], zones=[{"id": "A", "polygon": [[0, 0], [1, 0], [1, 1]]}]))
+
+
+def test_zone_occupancy_is_time_weighted_and_validated_against_labels():
+    meta = synth.ingest_scene("dwell")
+    r = runs.list_runs(meta["id"])[0] if runs.list_runs(meta["id"]) else runs.execute(
+        runs.RunSpec(video_id=meta["id"], model_id="blob-synthetic", tracker="sort"))
+    a = measure.analyze(r["run_id"], measure.Geometry(zones=[{"id": "Z", "polygon": meta["synthetic"]["zone"]}],
+                                                      anchor="center", bucket_s=2))
+    occ = a["zones"][0]["occupancy_by_class"]
+    assert occ and all(c["status"] == "validated" for c in occ)
+    for c in occ:
+        assert c["error"]["scope"] == "this clip" and c["error"]["labelled_frames"] > 0
+        for p in c["points"]:
+            if p["value"] is None:
+                continue
+            assert p["low"] <= p["value"] <= p["high"]
+            assert p["low"] - 1e-9 <= p["true"] <= p["high"] + 1e-9
+            assert abs(p["value"] - p["true"]) < 0.25
+
+
+def test_frame_weights_cap_dropped_frame_gaps():
+    frames = [{"f": 0, "t": 0.0}, {"f": 1, "t": 0.1}, {"f": 2, "t": 1.1}, {"f": 3, "t": 1.2}]
+    w = measure._frame_weights(frames, fps=10)
+    assert w == pytest.approx([0.1, 0.2, 0.1, 0.1])  # the 1 s gap counts as two frame periods, not one second
+
+
+def test_error_stats():
+    st = measure._error_stats({"-1": 5, "0": 90, "1": 5})
+    assert st["labelled_frames"] == 100 and st["mean_error"] == 0 and st["sd_error"] == pytest.approx(0.3162, abs=1e-3)
+    assert st["error_p05"] == -1 and st["error_p95"] == 0

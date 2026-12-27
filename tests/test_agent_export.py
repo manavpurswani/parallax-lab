@@ -121,3 +121,81 @@ def test_export_refused_when_counts_are_unvalidated(monkeypatch, crossing, cross
     assert not pv["would_export"]
     with pytest.raises(export.ExportRefused, match="measured_error"):
         export.create(crossing_run["run_id"], a["analysis_id"])
+
+
+def _zone_export(crossing, crossing_run):
+    s = crossing["synthetic"]
+    a = measure.analyze(crossing_run["run_id"], measure.Geometry(
+        lines=[{"id": "L1", "a": s["line"][0], "b": s["line"][1]}],
+        zones=[{"id": "Z1", "name": "Middle", "polygon": s["zone"] or [[200, 100], [440, 100], [440, 300], [200, 300]]}],
+        anchor="center", bucket_s=5))
+    return export.create(crossing_run["run_id"], a["analysis_id"])
+
+
+def test_v2_exports_occupancy_without_dwell(crossing, crossing_run):
+    doc = _zone_export(crossing, crossing_run)
+    assert doc["version"] == "2.0.0" and export.validate(doc) == []
+    occ = [s for s in doc["series"] if s["kind"] == "zone_occupancy"]
+    assert occ and all(s["unit"] == "objects" and s["statistic"] == "time_weighted_mean" for s in occ)
+    assert all(s["measured_error"]["scope"] == "this clip" for s in occ)
+    assert all(p["low"] <= p["value"] <= p["high"] for s in occ for p in s["points"] if p["value"] is not None)
+    assert "dwell" not in json.dumps(doc).lower()
+    bad = json.loads(json.dumps(doc))
+    bad["series"][0]["points"][0]["dwell_s"] = 4.2
+    assert any("dwell" in p for p in export.validate(bad))
+
+
+def test_version_1_files_stay_readable(crossing, crossing_run):
+    doc = _zone_export(crossing, crossing_run)
+    v1 = json.loads(json.dumps(doc))
+    v1["version"] = "1.0.0"
+    v1["series"] = [s for s in v1["series"] if s["kind"] != "zone_occupancy"]
+    for s in v1["series"]:
+        s.pop("measured_error", None)
+    v1["uncertainty"].pop("measured_occupancy_error", None)
+    v1["time_basis"] = {k: v1["time_basis"][k] for k in ("kind", "clip_start", "note")}
+    assert export.validate(v1) == []
+    v1["series"].append(next(s for s in doc["series"] if s["kind"] == "zone_occupancy"))
+    assert any("schema" in p for p in export.validate(v1))  # occupancy did not exist in version 1
+    assert export.validate({**doc, "version": "3.0.0"})[0].startswith("unsupported version")
+
+
+def test_real_footage_needs_a_wall_clock_that_agrees_with_every_bucket(crossing, crossing_run):
+    from datetime import UTC, datetime, timedelta
+
+    doc = _zone_export(crossing, crossing_run)
+    real = json.loads(json.dumps(doc))
+    real["source"]["synthetic"] = False
+    assert any("wall-clock" in p for p in export.validate(real))
+    start = datetime(2026, 6, 2, 9, 15, tzinfo=UTC)
+
+    def z(off):
+        return (start + timedelta(seconds=off)).isoformat().replace("+00:00", "Z")
+
+    real["time_basis"].update(kind="wall_clock", clip_start=z(0), clip_start_source="typed",
+                              clip_start_time_zone="Europe/Berlin", clip_start_confirmed_at=z(3600))
+    for s in real["series"]:
+        for p in s["points"]:
+            p["start"], p["end"] = z(p["start_offset_s"]), z(p["end_offset_s"])
+    assert export.validate(real) == []
+    real["series"][0]["points"][0]["end"] = z(real["series"][0]["points"][0]["end_offset_s"] + 5)
+    assert any("disagrees with clip_start" in p for p in export.validate(real))
+
+
+def test_unmeasured_occupancy_is_left_out_not_exported(monkeypatch, crossing, crossing_run):
+    from parallax import measure as m
+
+    s = crossing["synthetic"]
+    monkeypatch.setattr(m, "_gt_frames_for", lambda *a, **k: None)  # no labels on this clip
+    monkeypatch.setattr(m, "pooled_count_error", lambda *a, **k: {  # counts were measured on a similar clip
+        "checks": 1, "true_events": 10, "relative_error_min": -0.1, "relative_error_max": 0.1,
+        "conditions": [], "videos": ["other"]})
+    monkeypatch.setattr(m, "pooled_occupancy_error", lambda *a, **k: None)  # occupancy never was
+    a = measure.analyze(crossing_run["run_id"], measure.Geometry(
+        lines=[{"id": "L1", "a": s["line"][0], "b": s["line"][1]}],
+        zones=[{"id": "Z1", "polygon": [[200, 100], [440, 100], [440, 300], [200, 300]]}], anchor="center", bucket_s=5))
+    assert all(c["status"] == "unvalidated" for c in a["zones"][0]["occupancy_by_class"])
+    pv = export.preview(crossing_run["run_id"], a["analysis_id"])
+    assert pv["would_export"] and any("Occupancy for zone" in x for x in pv["left_out"])
+    doc = export.create(crossing_run["run_id"], a["analysis_id"])
+    assert not any(s["kind"] == "zone_occupancy" for s in doc["series"])

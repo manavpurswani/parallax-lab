@@ -1,23 +1,32 @@
-# Evidence export format: `parallax.evidence-export` version 1
+# Evidence export format: `parallax.evidence-export` version 2
 
-This is the file the lab writes for the research engine's evidence store (VISION section 12). It holds counts and speeds per time bucket with their uncertainty, full provenance and the source terms. It never holds images, video or appearance data.
+This is the file the lab writes for the research engine's evidence store (VISION section 12). It holds line counts, zone occupancy and speeds per time bucket with their uncertainty, full provenance and the source terms. It never holds images, video, appearance data or how long any one object stayed somewhere.
 
-- JSON Schema (draft 2020-12): [`schemas/evidence-export.v1.schema.json`](../schemas/evidence-export.v1.schema.json)
-- Reference validator: `parallax.export.validate(doc) -> list[str]` (empty list means valid), or on the command line `uv run parallax validate-export FILE`
+- JSON Schema (draft 2020-12): [`schemas/evidence-export.v2.schema.json`](../schemas/evidence-export.v2.schema.json). Version 1 files keep [`schemas/evidence-export.v1.schema.json`](../schemas/evidence-export.v1.schema.json)
+- Reference validator: `parallax.export.validate(doc) -> list[str]` (empty list means valid), or on the command line `uv run parallax validate-export FILE`. It checks each file against the schema and rules of its own major version
 - Writer: `parallax.export.create(run_id, analysis_id)`, or the Export tab in the interface
 
 The lab only pushes files out. It never accepts instructions, requests or files back from the engine.
 
 ## Versioning
 
-`format` is always `"parallax.evidence-export"`. `version` is semantic: `1.x.y`. Minor versions only add optional fields; a reader for 1.0 can read any 1.x file. A breaking change becomes version 2 with a new schema file. Readers should reject a major version they do not know.
+`format` is always `"parallax.evidence-export"`. `version` is semantic. Minor versions only add optional fields; a reader for 2.0 can read any 2.x file. A breaking change gets a new major version and a new schema file. Readers should reject a major version they do not know.
+
+The lab writes `2.0.0`. The validator still reads `1.x` files with the version 1 schema and rules, so older exports stay checkable.
+
+### What changed from version 1
+
+- New series kind `zone_occupancy`: the time-weighted mean number of objects of one class inside a zone, per bucket, with `low` and `high`. Unit `"objects"`, statistic `"time_weighted_mean"`, and a per-series `measured_error`.
+- `uncertainty.measured_occupancy_error` lists the occupancy error behind each occupancy series.
+- `time_basis` now says where the start came from: `clip_start_source` (`"typed"`, `"metadata:<tag>"` or `"file_modified_time"`), `clip_start_time_zone` and `clip_start_confirmed_at`. `time_basis` no longer accepts extra fields.
+- New rules: real footage must use `wall_clock`; every point's `start` and `end` must agree with `clip_start` plus its offset to within 1 second; no field named like `dwell` anywhere (dwell stays in the lab for privacy); occupancy cannot be negative.
 
 ## Top level
 
 | Field | Type | Meaning |
 |---|---|---|
 | `format` | string | `"parallax.evidence-export"` |
-| `version` | string | `"1.0.0"` today |
+| `version` | string | `"2.0.0"` today |
 | `export_id` | string | `ex-YYYYmmdd-HHMMSS-xxxxxx`, unique per file |
 | `exported_at` | string | UTC ISO 8601 time the file was written (ingestion time of the export) |
 | `producer` | object | `name`, `version`, `commit` of the lab that wrote it |
@@ -36,22 +45,26 @@ The lab only pushes files out. It never accepts instructions, requests or files 
 
 ### `time_basis`
 
-- `kind: "clip_offset"`: the recording's wall-clock start is unknown. Use `start_offset_s` and `end_offset_s` (seconds from the clip's first frame). `start` and `end` on every point are null.
-- `kind: "wall_clock"`: the user entered when the clip was recorded. `clip_start` is that time in UTC and every point also has `start` and `end` as UTC ISO 8601 times.
+- `kind: "clip_offset"`: the recording's wall-clock start is unknown. Use `start_offset_s` and `end_offset_s` (seconds from the clip's first frame). `start` and `end` on every point are null. Only synthetic clips may be exported this way in version 2.
+- `kind: "wall_clock"`: a person confirmed when the first frame was recorded. `clip_start` is that time in UTC and every point also has `start` and `end` as UTC ISO 8601 times, each equal to `clip_start` plus its offset (the validator allows 1 s).
+- `clip_start_source`: `"typed"` when the person typed the time, `"metadata:com.apple.quicktime.creationdate"` or `"metadata:creation_time"` when they confirmed the value the file carried, `"file_modified_time"` when they confirmed the file's last-modified time. The lab decides this by comparing the confirmed instant with the suggestion, so it cannot be mislabelled. `clip_start_time_zone` is the zone the person picked (an IANA name or a fixed offset such as `UTC-04:00`), and `clip_start_confirmed_at` is when they confirmed it.
+
+How the start is entered: the Export tab shows a date, a time with seconds and a time zone, filled in from the file's metadata when it has some, with a warning about what that metadata often gets wrong. Nothing is used until the person checks and confirms it. Local times skipped by a daylight-saving change are refused, times that happen twice ask which one, and starts in the future, before 1990, or that would make the clip end after it was added to the lab are refused.
 
 ### `series[]`
 
 | Field | Meaning |
 |---|---|
-| `series_id` | `LINE:CLASS:DIRECTION` for counts, `speed:CLASS` for speeds |
-| `kind` | `"line_count"` or `"speed"` |
-| `target` | `{type: "line", id, name}` or `{type: "scene", id: "scene"}` |
+| `series_id` | `LINE:CLASS:DIRECTION` for counts, `ZONE:CLASS:occupancy` for occupancy, `speed:CLASS` for speeds |
+| `kind` | `"line_count"`, `"zone_occupancy"` or `"speed"` |
+| `target` | `{type: "line", id, name}`, `{type: "zone", id, name}` or `{type: "scene", id: "scene"}` |
 | `class` | Object class name from the model (for example `car`) |
 | `direction` | `"in"`, `"out"` or null. In is the side marked "in" on the video when the line was drawn |
-| `unit` | `"count"` or `"m/s"` (speeds are only exported in metres per second, after a calibration check passed) |
-| `statistic` | `"sum"` for counts, `"median"` for speeds |
+| `unit` | `"count"`, `"objects"` (occupancy) or `"m/s"` (speeds are only exported in metres per second, after a calibration check passed) |
+| `statistic` | `"sum"` for counts, `"time_weighted_mean"` for occupancy, `"median"` for speeds |
+| `measured_error` | Occupancy only: the per-frame occupancy error behind the range (`scope`, `mean_error`, `sd_error`, `error_p05`, `error_p95`, `labelled_frames`, and for pooled errors `checks`, `conditions`, `videos`) |
 | `bucket_seconds` | Bucket length |
-| `status` | `"validated"` (error measured on labels of this clip) or `"validated elsewhere"` (error measured on other labelled clips with the same model and tracker). Unvalidated numbers are never exported |
+| `status` | `"validated"` (error measured on labels of this clip) or `"validated elsewhere"` (error measured on other labelled clips with the same model and tracker). Unvalidated numbers are never exported: an unvalidated line blocks the export, an unvalidated zone is left out and the preview says so |
 | `points[]` | Contiguous buckets: `start_offset_s`, `end_offset_s`, `start`, `end`, `value`, `low`, `high`, `gap`, optional `gap_seconds` |
 
 Rules a schema cannot express, all checked by the validator:
@@ -63,6 +76,13 @@ Rules a schema cannot express, all checked by the validator:
 5. All four gates are present and passed.
 6. `terms_checked` is not after `exported_at`.
 7. No field looks like image or appearance data (base64 images, data URLs, embeddings).
+
+Version 2 adds:
+
+8. Real footage (`source.synthetic: false`) uses `wall_clock` with `clip_start` and `clip_start_source`; `clip_offset` files carry no `clip_start`.
+9. With `wall_clock`, every point's `start` and `end` equal `clip_start` plus the offset, within 1 second.
+10. No key anywhere contains `dwell`.
+11. Occupancy series are `objects`, `time_weighted_mean`, on a zone, and never negative; line counts are a `sum` of `count`.
 
 ### `gates[]`
 
@@ -79,7 +99,7 @@ The lab refuses to write a file when any gate fails, so a file with a failed gat
 
 ### `uncertainty`
 
-`method` (text), `measured_count_error` (scope `"this clip"` with per-line predicted, true and error, or scope `"pooled"` with the number of checks, true events, the relative error range and the conditions of the clips it came from), `speed_check` (measured against known speeds, when there is a reference), `condition_flags` (conditions of this clip such as `dark`, `blurry`, `heavy_compression`, `dropped_frames`), `validated_conditions`, and `condition_mismatch` (true when this clip's conditions differ from the footage the error was measured on, for example night footage with an error measured in daylight). See [UNCERTAINTY.md](UNCERTAINTY.md).
+`method` (text), `measured_count_error` (scope `"this clip"` with per-line predicted, true and error, or scope `"pooled"` with the number of checks, true events, the relative error range and the conditions of the clips it came from), `measured_occupancy_error` (one entry per occupancy series: zone, class and the error fields above), `speed_check` (measured against known speeds, when there is a reference), `condition_flags` (conditions of this clip such as `dark`, `blurry`, `heavy_compression`, `dropped_frames`), `validated_conditions`, and `condition_mismatch` (true when this clip's conditions differ from the footage the error was measured on, for example night footage with an error measured in daylight). See [UNCERTAINTY.md](UNCERTAINTY.md).
 
 ### `provenance`
 
@@ -88,7 +108,8 @@ The lab refuses to write a file when any gate fails, so a file with a failed gat
 ## What the engine must accept, in short
 
 - Read `format` and the major `version`; reject anything else.
-- Run the validator (or a port of its seven rules plus the schema) on intake, and refuse files that fail.
+- Run the validator (or a port of its rules plus the schema for that major version) on intake, and refuse files that fail.
+- Occupancy is a mean over time, so sum it over buckets only as "object-seconds" (value times bucket length), never as a count of visits.
 - Treat `source.synthetic: true` as a test of the pipeline, not as evidence.
 - Use `time_basis.kind` to decide between offsets and wall-clock times.
 - Keep `low` and `high` with every value, and carry `uncertainty.condition_mismatch` forward as a warning.
@@ -99,18 +120,26 @@ The lab refuses to write a file when any gate fails, so a file with a failed gat
 ```json
 {
   "format": "parallax.evidence-export",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "export_id": "ex-20261226-120000-a1b2c3",
   "exported_at": "2026-12-26T12:00:00Z",
   "source": {"video_sha256": "944bf770…", "camera": "Synthetic: Crossing line", "analysis_allowed": "yes",
              "derived_storage_allowed": "yes", "terms_checked": "2026-12-26", "synthetic": true, "…": "…"},
-  "time_basis": {"kind": "clip_offset", "clip_start": null},
+  "time_basis": {"kind": "clip_offset", "clip_start": null, "clip_start_source": null},
   "series": [{
     "series_id": "L1:disc:in", "kind": "line_count", "target": {"type": "line", "id": "L1", "name": "Counting line"},
     "class": "disc", "direction": "in", "unit": "count", "statistic": "sum", "bucket_seconds": 5,
     "status": "validated",
     "points": [{"start_offset_s": 0.0, "end_offset_s": 5.0, "start": null, "end": null,
                 "value": 1, "low": 1, "high": 1, "gap": false}]
+  }, {
+    "series_id": "Z1:disc:occupancy", "kind": "zone_occupancy", "target": {"type": "zone", "id": "Z1", "name": "Middle"},
+    "class": "disc", "direction": null, "unit": "objects", "statistic": "time_weighted_mean", "bucket_seconds": 5,
+    "status": "validated",
+    "measured_error": {"scope": "this clip", "mean_error": 0.0, "sd_error": 0.1, "error_p05": 0, "error_p95": 0,
+                       "labelled_frames": 250},
+    "points": [{"start_offset_s": 0.0, "end_offset_s": 5.0, "start": null, "end": null,
+                "value": 0.84, "low": 0.64, "high": 1.04, "gap": false}]
   }],
   "gates": [{"id": "terms", "passed": true, "detail": "…"}, {"id": "measured_error", "passed": true, "detail": "…"},
             {"id": "gaps", "passed": true, "detail": "…"}, {"id": "calibration", "passed": true, "detail": "…"}],

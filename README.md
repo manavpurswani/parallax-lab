@@ -37,11 +37,11 @@ Press **Open the demo scene** on the first page. It generates a synthetic clip o
 | Add a clip | Clips page | Hash, quality flags (dark, blur, compression, dropped frames), audio removed, source terms recorded, delete-after date |
 | Run | Run tab | Any detector card plus SORT, ByteTrack, OC-SORT or BoT-SORT from Roboflow `trackers`, with every setting. A run record names the clip hash, weights hash, settings, code commit, libraries and hardware |
 | Lines and zones | Lines and zones tab | Counting lines with a visible in/out side, zones, and a ground calibration checked against a known distance |
-| Counts | Counts tab | Crossings, stays and speeds, each with a range and a status: validated on this clip, validated elsewhere, or unvalidated |
+| Counts | Counts tab | Crossings, zone occupancy, stays and speeds, each with a range and a status: validated on this clip, validated elsewhere, or unvalidated |
 | Label | Label tab | Keyframe boxes with interpolation, optionally started from a run's boxes. Every save is a new version |
 | Score | Score tab | HOTA, MOTA, IDF1 (computed by `trackers.eval`, TrackEval-compatible), detection precision, recall and AP50 by class and size, and a gallery of failures you can jump to |
 | Compare | Compare tab | Two runs side by side, what differs between them, and whether one setting explains the score change |
-| Export | Export tab | Evidence export behind four quality gates, world-state stream, annotated video (people blurred by default), run record, and a from-scratch reproduction check |
+| Export | Export tab | Recording start (suggested from the file's metadata, confirmed by you in a named time zone), evidence export behind four quality gates, world-state stream, annotated video (people blurred by default), run record, and a from-scratch reproduction check |
 | Robot | Robot tab | A point robot that avoids objects, waits for a crossing to clear, or follows a non-person object, driven by the run's world-state stream, with optional injected tracking errors |
 | Benchmark | Benchmark page | All trackers on MOT17 with identical public detections |
 
@@ -49,7 +49,7 @@ Everything in the interface is also in the API (listed at `http://127.0.0.1:4490
 
 ## Formats
 
-- [Evidence export](docs/EXPORT-FORMAT.md): `parallax.evidence-export` v1, with a JSON Schema and a validator (`uv run parallax validate-export FILE`)
+- [Evidence export](docs/EXPORT-FORMAT.md): `parallax.evidence-export` v2 (line counts, zone occupancy, speeds; v1 files still validate), with JSON Schemas and a validator (`uv run parallax validate-export FILE`)
 - [World-state stream](docs/WORLDSTATE-FORMAT.md): `parallax.worldstate` v1, newline-delimited JSON
 - [How ranges are computed](docs/UNCERTAINTY.md)
 - [Models, licenses and measured speed](docs/MODELS.md)
