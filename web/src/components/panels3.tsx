@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api, ApiError } from "../api";
 import { useToast } from "../App";
 import { Empty, JobProgress, useJob } from "./panels";
+import { RecordingStartPanel } from "./RecordingStart";
 import type { Ctx } from "./Workspace";
 
 // ---------- export and files ----------
@@ -32,9 +33,14 @@ export function ExportPanel({ ctx }: { ctx: Ctx }) {
     setMade(null);
     if (!run || !an) return;
     api.post<Preview>(`/api/runs/${run.run_id}/export/preview`, { analysis_id: an.analysis_id }).then(setPreview).catch((e) => setErr(e.message));
-  }, [run?.run_id, an?.analysis_id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [run?.run_id, an?.analysis_id, ctx.video.recorded_at]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!run) return <Empty>Run detection and tracking first (Run tab).</Empty>;
+  if (!run) return (
+    <>
+      {!ctx.video.synthetic && <RecordingStartPanel ctx={ctx} />}
+      <Empty>Run detection and tracking first (Run tab).</Empty>
+    </>
+  );
 
   const doExport = async () => {
     setErr(null);
@@ -71,6 +77,7 @@ export function ExportPanel({ ctx }: { ctx: Ctx }) {
   const ws = `/api/runs/${run.run_id}/worldstate.ndjson${an ? `?analysis_id=${an.analysis_id}` : ""}`;
   return (
     <>
+      {!ctx.video.synthetic && <RecordingStartPanel ctx={ctx} />}
       <section className="stack" aria-labelledby="ex-h">
         <h3 id="ex-h" className="section-label">Export to the evidence store</h3>
         <p className="subtle">An export holds counts and speeds with their ranges and full provenance. It never holds images or video.</p>

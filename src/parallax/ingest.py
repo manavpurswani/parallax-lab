@@ -21,7 +21,7 @@ import cv2
 import numpy as np
 from pydantic import BaseModel, Field, field_validator
 
-from . import paths
+from . import clocktime, paths
 from .util import now_iso, read_json, safe_id, sha256_file, write_json
 
 AnalysisAllowed = Literal["yes", "no", "unknown"]
@@ -198,6 +198,7 @@ def ingest(
     name: str | None = None,
     test_set: bool = False,
     retention_days: int = DEFAULT_RETENTION_DAYS,
+    file_last_modified_ms: float | None = None,
 ) -> dict:
     """Store a clip under data/store/videos/<id>/ and return its record."""
     src = Path(path)
@@ -211,6 +212,9 @@ def ingest(
             "Use footage you filmed or footage whose license allows analysis."
         )
     probe(src)  # refuse unreadable files before hashing or copying them
+    # a suggested recording start, read from the original file before anything is rewritten; never applied on its own
+    suggestion = (clocktime.suggestion_from_tags(clocktime.read_container_tags(src))
+                  or clocktime.suggestion_from_file_time(file_last_modified_ms))
     source_hash = sha256_file(src)
     vid = source_hash[:16]
     folder = paths.videos_dir() / vid
@@ -250,6 +254,9 @@ def ingest(
         "test_set": test_set,
         "delete_after": None if test_set else (today + timedelta(days=retention_days)).isoformat(),
         "synthetic": None,
+        "recorded_at": None,
+        "recorded_at_suggestion": suggestion,
+        "recorded_at_info": None,
     }
     write_json(folder / "meta.json", meta)
     return meta
@@ -286,6 +293,24 @@ def update_video(video_id: str, **changes) -> dict:
         meta[k] = v
     if meta.get("test_set"):
         meta["delete_after"] = None
+    write_json(paths.videos_dir() / meta["id"] / "meta.json", meta)
+    return meta
+
+
+def set_recording_start(video_id: str, local: str, time_zone: str, fold: int | None = None) -> dict:
+    """Validate and store a confirmed recording start. Raises clocktime.ClockError."""
+    meta = get_video(video_id)
+    result = clocktime.check(meta, local, time_zone, fold)
+    meta["recorded_at"] = result["recorded_at"]
+    meta["recorded_at_info"] = clocktime.info_for_storage(result, meta.get("recorded_at_suggestion"))
+    write_json(paths.videos_dir() / meta["id"] / "meta.json", meta)
+    return meta
+
+
+def clear_recording_start(video_id: str) -> dict:
+    meta = get_video(video_id)
+    meta["recorded_at"] = None
+    meta["recorded_at_info"] = None
     write_json(paths.videos_dir() / meta["id"] / "meta.json", meta)
     return meta
 

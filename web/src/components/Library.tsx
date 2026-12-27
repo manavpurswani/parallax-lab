@@ -230,6 +230,8 @@ function AddClip({ onAdded }: { onAdded: (v: Video) => void }) {
     fd.append("file", file);
     Object.entries(form).forEach(([k, v]) => fd.append(k, String(v)));
     fd.append("name", file.name.replace(/\.[^.]+$/, ""));
+    // a weak hint for the recording start; the lab only suggests it and a person must confirm it
+    if (file.lastModified) fd.append("file_last_modified_ms", String(file.lastModified));
     setBusy(true);
     try {
       const v = await api.post<Video>("/api/videos", fd);

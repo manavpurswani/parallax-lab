@@ -219,7 +219,8 @@ def make_scene(req: SceneReq):
 async def upload(file: UploadFile = File(...), origin: str = Form(...), owner: str = Form(...),
                  terms: str = Form(...), terms_checked: str = Form(...), analysis_allowed: str = Form(...),
                  derived_storage_allowed: str = Form("unknown"), license: str = Form(""), name: str = Form(""),
-                 test_set: bool = Form(False), retention_days: int = Form(30)):
+                 test_set: bool = Form(False), retention_days: int = Form(30),
+                 file_last_modified_ms: float | None = Form(None)):
     try:
         st = ingest.SourceTerms(origin=origin, owner=owner, terms=terms, terms_checked=date.fromisoformat(terms_checked),
                                 analysis_allowed=analysis_allowed, derived_storage_allowed=derived_storage_allowed,
@@ -246,7 +247,7 @@ async def upload(file: UploadFile = File(...), origin: str = Form(...), owner: s
                 f.write(chunk)
         try:
             meta = ingest.ingest(tmp, st, name=(name or Path(file.filename or "clip").stem)[:120], test_set=test_set,
-                                 retention_days=retention_days)
+                                 retention_days=retention_days, file_last_modified_ms=file_last_modified_ms)
         except ingest.NotAVideo as e:
             _err(415, str(e))
         except ingest.TermsForbidAnalysis as e:
@@ -259,29 +260,60 @@ async def upload(file: UploadFile = File(...), origin: str = Form(...), owner: s
 class VideoPatch(BaseModel):
     name: str | None = Field(default=None, max_length=120)
     test_set: bool | None = None
-    recorded_at: str | None = None
 
 
 @app.patch("/api/videos/{video_id}")
 def patch_video(video_id: str, req: VideoPatch):
     vid = _id(video_id)
     try:
-        changes = {k: v for k, v in req.model_dump().items() if v is not None and k != "recorded_at"}
-        meta = ingest.update_video(vid, **changes)
-        if req.recorded_at is not None:
-            from datetime import datetime
-
-            if req.recorded_at:
-                datetime.fromisoformat(req.recorded_at.replace("Z", "+00:00"))
-            meta["recorded_at"] = req.recorded_at or None
-            from .util import write_json
-
-            write_json(paths.videos_dir() / vid / "meta.json", meta)
-        return meta
+        return ingest.update_video(vid, **{k: v for k, v in req.model_dump().items() if v is not None})
     except KeyError:
         _err(404, "No such clip.")
     except ValueError as e:
         _err(422, str(e))
+
+
+class RecordingStartReq(BaseModel):
+    local: str = Field(max_length=32, description="Wall-clock reading, e.g. 2026-05-01T14:03:22")
+    time_zone: str = Field(max_length=64, description="IANA name (Europe/Madrid), UTC, or a fixed offset UTC-04:00")
+    fold: int | None = Field(default=None, ge=0, le=1, description="Only for times that happen twice: 0 first, 1 second")
+    confirm: bool = Field(default=False, description="false checks and previews; true stores")
+
+
+@app.get("/api/videos/{video_id}/recording-start")
+def recording_start(video_id: str):
+    try:
+        v = ingest.get_video(_id(video_id))
+    except KeyError:
+        _err(404, "No such clip.")
+    return {"recorded_at": v.get("recorded_at"), "info": v.get("recorded_at_info"),
+            "suggestion": v.get("recorded_at_suggestion"), "duration_s": v.get("duration_s")}
+
+
+@app.post("/api/videos/{video_id}/recording-start")
+def set_recording_start(video_id: str, req: RecordingStartReq):
+    from .clocktime import ClockError, check
+
+    vid = _id(video_id)
+    try:
+        if not req.confirm:
+            return {"preview": check(ingest.get_video(vid), req.local, req.time_zone, req.fold)}
+        meta = ingest.set_recording_start(vid, req.local, req.time_zone, req.fold)
+        return {"recorded_at": meta["recorded_at"], "info": meta["recorded_at_info"],
+                "suggestion": meta.get("recorded_at_suggestion")}
+    except KeyError:
+        _err(404, "No such clip.")
+    except ClockError as e:
+        raise HTTPException(status_code=422, detail={"message": str(e), "code": e.code, **e.extra}) from e
+
+
+@app.delete("/api/videos/{video_id}/recording-start")
+def clear_recording_start(video_id: str):
+    try:
+        meta = ingest.clear_recording_start(_id(video_id))
+    except KeyError:
+        _err(404, "No such clip.")
+    return {"recorded_at": None, "info": None, "suggestion": meta.get("recorded_at_suggestion")}
 
 
 @app.delete("/api/videos/{video_id}")

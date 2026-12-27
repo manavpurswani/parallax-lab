@@ -41,10 +41,48 @@ export type Video = {
   proxy: boolean;
   audio_removed: boolean;
   recorded_at?: string | null;
+  recorded_at_info?: RecordingInfo | null;
+  recorded_at_suggestion?: StartSuggestion | null;
   label_versions?: number;
   runs?: number | RunBrief[];
   labels?: LabelVersion[];
 };
+
+export type StartSuggestion = {
+  instant: string;
+  local: string | null;
+  offset: string | null;
+  source: string;
+  label: string;
+  raw: string;
+  caution: string;
+};
+
+export type RecordingInfo = {
+  source: string;
+  time_zone: string;
+  offset: string;
+  entered_local: string;
+  fold: number;
+  confirmed_at: string;
+  suggestion: StartSuggestion | null;
+  differs_from_suggestion_s: number | null;
+};
+
+export type StartPreview = {
+  recorded_at: string;
+  utc: string;
+  ends_utc: string;
+  time_zone: string;
+  offset: string;
+  entered_local: string;
+  fold: number;
+  source: string;
+  differs_from_suggestion_s: number | null;
+  warnings: string[];
+};
+
+export type RecordingStart = { recorded_at: string | null; info: RecordingInfo | null; suggestion: StartSuggestion | null; duration_s?: number };
 
 export type LabelVersion = {
   label_version: number;
@@ -208,7 +246,10 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   const data = text ? safeJson(text) : null;
   if (!res.ok) {
     const detail = data && typeof data === "object" ? data.detail : null;
-    const msg = typeof detail === "string" ? detail : Array.isArray(detail) ? detail.map((d: any) => d.msg).join("; ") : `Request failed (${res.status})`;
+    const msg = typeof detail === "string" ? detail
+      : Array.isArray(detail) ? detail.map((d: any) => d.msg).join("; ")
+      : detail && typeof detail.message === "string" ? detail.message
+      : `Request failed (${res.status})`;
     throw new ApiError(res.status, msg, data);
   }
   return data as T;
