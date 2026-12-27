@@ -1,0 +1,434 @@
+{
+  "format": "parallax.evidence-export",
+  "version": "2.0.0",
+  "export_id": "ex-20261227-143918-d2fa89",
+  "exported_at": "2026-12-27T14:39:18Z",
+  "producer": {
+    "name": "parallax-lab",
+    "version": "0.1.0",
+    "commit": "485015b1c88616fff754a1179f9232122b5b412c"
+  },
+  "run_id": "run-20261227-143918-6d1f4c",
+  "analysis_id": "an-20261227-143918-b6ef72",
+  "source": {
+    "video_sha256": "944bf770cbfab5577704af52223b5d5f23c50456b9a74dda2de43ccd39d53f11",
+    "stream_id": null,
+    "camera": "Synthetic: Crossing line",
+    "origin": "Generated on this computer by parallax-lab's synthetic scene generator",
+    "owner": "You (generated locally, no third-party content)",
+    "terms": "No third-party rights. Code is MIT licensed; the frames are drawn by the lab.",
+    "terms_checked": "2026-12-27",
+    "analysis_allowed": "yes",
+    "derived_storage_allowed": "yes",
+    "license": "MIT",
+    "synthetic": true
+  },
+  "time_basis": {
+    "kind": "clip_offset",
+    "clip_start": null,
+    "clip_start_source": null,
+    "clip_start_time_zone": null,
+    "clip_start_confirmed_at": null,
+    "note": "Bucket times are seconds from the clip's first frame (container timestamps). The recording's wall-clock start was not entered."
+  },
+  "series": [
+    {
+      "series_id": "L1:block:in",
+      "kind": "line_count",
+      "target": {
+        "type": "line",
+        "id": "L1",
+        "name": "Counting line"
+      },
+      "class": "block",
+      "direction": "in",
+      "unit": "count",
+      "statistic": "sum",
+      "bucket_seconds": 5.0,
+      "status": "validated",
+      "points": [
+        {
+          "start_offset_s": 0.0,
+          "end_offset_s": 5.0,
+          "start": null,
+          "end": null,
+          "value": 1,
+          "low": 1,
+          "high": 1,
+          "gap": false
+        },
+        {
+          "start_offset_s": 5.0,
+          "end_offset_s": 10.0,
+          "start": null,
+          "end": null,
+          "value": 0,
+          "low": 0,
+          "high": 0,
+          "gap": false
+        }
+      ]
+    },
+    {
+      "series_id": "L1:block:out",
+      "kind": "line_count",
+      "target": {
+        "type": "line",
+        "id": "L1",
+        "name": "Counting line"
+      },
+      "class": "block",
+      "direction": "out",
+      "unit": "count",
+      "statistic": "sum",
+      "bucket_seconds": 5.0,
+      "status": "validated",
+      "points": [
+        {
+          "start_offset_s": 0.0,
+          "end_offset_s": 5.0,
+          "start": null,
+          "end": null,
+          "value": 0,
+          "low": 0,
+          "high": 0,
+          "gap": false
+        },
+        {
+          "start_offset_s": 5.0,
+          "end_offset_s": 10.0,
+          "start": null,
+          "end": null,
+          "value": 3,
+          "low": 3,
+          "high": 3,
+          "gap": false
+        }
+      ]
+    },
+    {
+      "series_id": "L1:disc:in",
+      "kind": "line_count",
+      "target": {
+        "type": "line",
+        "id": "L1",
+        "name": "Counting line"
+      },
+      "class": "disc",
+      "direction": "in",
+      "unit": "count",
+      "statistic": "sum",
+      "bucket_seconds": 5.0,
+      "status": "validated",
+      "points": [
+        {
+          "start_offset_s": 0.0,
+          "end_offset_s": 5.0,
+          "start": null,
+          "end": null,
+          "value": 0,
+          "low": 0,
+          "high": 0,
+          "gap": false
+        },
+        {
+          "start_offset_s": 5.0,
+          "end_offset_s": 10.0,
+          "start": null,
+          "end": null,
+          "value": 2,
+          "low": 2,
+          "high": 2,
+          "gap": false
+        }
+      ]
+    },
+    {
+      "series_id": "L1:disc:out",
+      "kind": "line_count",
+      "target": {
+        "type": "line",
+        "id": "L1",
+        "name": "Counting line"
+      },
+      "class": "disc",
+      "direction": "out",
+      "unit": "count",
+      "statistic": "sum",
+      "bucket_seconds": 5.0,
+      "status": "validated",
+      "points": [
+        {
+          "start_offset_s": 0.0,
+          "end_offset_s": 5.0,
+          "start": null,
+          "end": null,
+          "value": 2,
+          "low": 2,
+          "high": 2,
+          "gap": false
+        },
+        {
+          "start_offset_s": 5.0,
+          "end_offset_s": 10.0,
+          "start": null,
+          "end": null,
+          "value": 0,
+          "low": 0,
+          "high": 0,
+          "gap": false
+        }
+      ]
+    },
+    {
+      "series_id": "Z1:block:occupancy",
+      "kind": "zone_occupancy",
+      "target": {
+        "type": "zone",
+        "id": "Z1",
+        "name": "Middle"
+      },
+      "class": "block",
+      "direction": null,
+      "unit": "objects",
+      "statistic": "time_weighted_mean",
+      "bucket_seconds": 5.0,
+      "status": "validated",
+      "measured_error": {
+        "scope": "this clip",
+        "mean_error": -0.004,
+        "sd_error": 0.0631,
+        "error_p05": 0,
+        "error_p95": 0,
+        "labelled_frames": 250
+      },
+      "points": [
+        {
+          "start_offset_s": 0.0,
+          "end_offset_s": 5.0,
+          "start": null,
+          "end": null,
+          "value": 0.32,
+          "low": 0.1978,
+          "high": 0.4502,
+          "gap": false
+        },
+        {
+          "start_offset_s": 5.0,
+          "end_offset_s": 10.0,
+          "start": null,
+          "end": null,
+          "value": 0.744,
+          "low": 0.6218,
+          "high": 0.8742,
+          "gap": false
+        }
+      ]
+    },
+    {
+      "series_id": "Z1:disc:occupancy",
+      "kind": "zone_occupancy",
+      "target": {
+        "type": "zone",
+        "id": "Z1",
+        "name": "Middle"
+      },
+      "class": "disc",
+      "direction": null,
+      "unit": "objects",
+      "statistic": "time_weighted_mean",
+      "bucket_seconds": 5.0,
+      "status": "validated",
+      "measured_error": {
+        "scope": "this clip",
+        "mean_error": -0.012,
+        "sd_error": 0.1089,
+        "error_p05": 0,
+        "error_p95": 0,
+        "labelled_frames": 250
+      },
+      "points": [
+        {
+          "start_offset_s": 0.0,
+          "end_offset_s": 5.0,
+          "start": null,
+          "end": null,
+          "value": 0.296,
+          "low": 0.0902,
+          "high": 0.5258,
+          "gap": false
+        },
+        {
+          "start_offset_s": 5.0,
+          "end_offset_s": 10.0,
+          "start": null,
+          "end": null,
+          "value": 0.64,
+          "low": 0.4342,
+          "high": 0.8698,
+          "gap": false
+        }
+      ]
+    }
+  ],
+  "uncertainty": {
+    "method": "Count ranges: measured count error on labelled frames (this clip, or pooled from clips analysed with the same model and tracker), plus crossings by low-confidence tracks. Occupancy ranges: the bucket mean minus the measured per-frame bias, plus or minus two per-frame standard deviations. Speed ranges: box jitter and a calibration sensitivity test. See docs/UNCERTAINTY.md.",
+    "measured_count_error": {
+      "scope": "this clip",
+      "label_version": 1,
+      "labels_sha256": "bf94550104685b15786d48c1dcba8f7a148e325dc947545bf3d25054619fae24",
+      "kind": "synthetic-truth",
+      "lines": [
+        {
+          "line": "L1",
+          "predicted": 8,
+          "true": 8,
+          "error": 0
+        }
+      ]
+    },
+    "measured_occupancy_error": [
+      {
+        "zone": "Z1",
+        "class": "block",
+        "scope": "this clip",
+        "mean_error": -0.004,
+        "sd_error": 0.0631,
+        "error_p05": 0,
+        "error_p95": 0,
+        "labelled_frames": 250
+      },
+      {
+        "zone": "Z1",
+        "class": "disc",
+        "scope": "this clip",
+        "mean_error": -0.012,
+        "sd_error": 0.1089,
+        "error_p05": 0,
+        "error_p95": 0,
+        "labelled_frames": 250
+      }
+    ],
+    "speed_check": null,
+    "condition_flags": [],
+    "validated_conditions": [],
+    "condition_mismatch": false
+  },
+  "provenance": {
+    "run_record_sha256": "ebdf28a9adfbcb27081c56961be31c1e7de7672de03a88b7de836a58e7ed7d9c",
+    "analysis_sha256": "6ba74487f86ba461d673fcf2ffb5c2abc553af45ff6e2bada66f8100c0a588e7",
+    "video_sha256": "944bf770cbfab5577704af52223b5d5f23c50456b9a74dda2de43ccd39d53f11",
+    "frame_range": [
+      0,
+      250
+    ],
+    "model": {
+      "id": "blob-synthetic",
+      "name": "Colour blob (synthetic scenes only)",
+      "version": "parallax-lab 0.1.0",
+      "weights_sha256": null,
+      "license": "MIT (this repository)",
+      "device": "cpu"
+    },
+    "tracker": {
+      "name": "SORT",
+      "version": "2.7.1",
+      "settings": {
+        "lost_track_buffer": 30,
+        "track_activation_threshold": 0.25,
+        "minimum_consecutive_frames": 3,
+        "minimum_iou_threshold": 0.3
+      }
+    },
+    "threshold": 0.3,
+    "classes": null,
+    "geometry": {
+      "lines": [
+        {
+          "id": "L1",
+          "name": "Counting line",
+          "a": [
+            320,
+            10
+          ],
+          "b": [
+            320,
+            350
+          ]
+        }
+      ],
+      "zones": [
+        {
+          "id": "Z1",
+          "name": "Middle",
+          "polygon": [
+            [
+              400,
+              60
+            ],
+            [
+              600,
+              60
+            ],
+            [
+              600,
+              300
+            ],
+            [
+              400,
+              300
+            ]
+          ]
+        }
+      ],
+      "anchor": "center",
+      "bucket_s": 5.0
+    },
+    "calibration": null,
+    "code": {
+      "parallax_lab": "0.1.0",
+      "commit": "485015b1c88616fff754a1179f9232122b5b412c",
+      "uncommitted_changes_in_src": false
+    },
+    "libraries": {
+      "supervision": "0.34.2",
+      "trackers": "2.7.1",
+      "numpy": "2.5.5",
+      "opencv-python": "5.1.0.95",
+      "torch": "2.16.0",
+      "rfdetr": "1.14.0",
+      "ultralytics": "8.4.259",
+      "scipy": "1.18.1"
+    },
+    "hardware": {
+      "machine": "arm64",
+      "chip": "Apple M4 Pro",
+      "memory_gb": 48,
+      "os": "macOS-26.7.3-arm64-arm-64bit",
+      "python": "3.12.2"
+    }
+  },
+  "gates": [
+    {
+      "id": "terms",
+      "passed": true,
+      "detail": "Terms allow analysis and storing derived counts (checked 2026-12-27)."
+    },
+    {
+      "id": "measured_error",
+      "passed": true,
+      "detail": "Every exported series has an error measured on labelled footage."
+    },
+    {
+      "id": "gaps",
+      "passed": true,
+      "detail": "No dropped frames found in the clip's timestamps."
+    },
+    {
+      "id": "calibration",
+      "passed": true,
+      "detail": "Counts do not need a calibration."
+    }
+  ],
+  "contains_images": false
+}

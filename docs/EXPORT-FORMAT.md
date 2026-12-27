@@ -5,6 +5,7 @@ This is the file the lab writes for the research engine's evidence store (VISION
 - JSON Schema (draft 2020-12): [`schemas/evidence-export.v2.schema.json`](../schemas/evidence-export.v2.schema.json). Version 1 files keep [`schemas/evidence-export.v1.schema.json`](../schemas/evidence-export.v1.schema.json)
 - Reference validator: `parallax.export.validate(doc) -> list[str]` (empty list means valid), or on the command line `uv run parallax validate-export FILE`. It checks each file against the schema and rules of its own major version
 - Writer: `parallax.export.create(run_id, analysis_id)`, or the Export tab in the interface
+- A complete example written by the lab from the synthetic "crossing" scene: [`docs/examples/evidence-export-v2-synthetic.json`](examples/evidence-export-v2-synthetic.json)
 
 The lab only pushes files out. It never accepts instructions, requests or files back from the engine.
 
