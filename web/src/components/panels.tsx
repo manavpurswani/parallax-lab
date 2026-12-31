@@ -495,25 +495,27 @@ function clipAverage(pts: OccPoint[], key: "value" | "low" | "high" | "true"): n
 
 function OccupancyTable({ occ }: { occ: Occupancy[] }) {
   const n = (v: number | null) => (v == null ? "n/a" : v.toFixed(2));
+  const hasTruth = occ.some((o) => o.points.some((p) => p.true != null));
+  const unmeasured = occ.filter((o) => o.status === "unvalidated").map((o) => o.class);
   return (
     <div className="table-wrap">
       <table>
         <caption className="subtle" style={{ textAlign: "left", captionSide: "top", paddingBottom: 6 }}>
           Objects inside on average, weighted by time. Exports carry this, never individual stays.
         </caption>
-        <thead><tr><th>Class</th><th className="n">Inside</th><th className="n">Range</th><th className="n">True</th><th>Error</th></tr></thead>
+        <thead><tr><th>Class</th><th className="n">Inside</th><th className="n">Range</th>{hasTruth && <th className="n">True</th>}</tr></thead>
         <tbody>
           {occ.map((o) => (
             <tr key={o.class}>
               <td>{o.class}</td>
               <td className="n">{n(clipAverage(o.points, "value"))}</td>
-              <td className="n">{o.error ? `${n(clipAverage(o.points, "low"))} to ${n(clipAverage(o.points, "high"))}` : "n/a"}</td>
-              <td className="n">{n(clipAverage(o.points, "true"))}</td>
-              <td><StatusChip status={o.status} /></td>
+              <td className="n" style={{ whiteSpace: "nowrap" }}>{o.error ? `${n(clipAverage(o.points, "low"))} to ${n(clipAverage(o.points, "high"))}` : "not measured"}</td>
+              {hasTruth && <td className="n">{n(clipAverage(o.points, "true"))}</td>}
             </tr>
           ))}
         </tbody>
       </table>
+      {unmeasured.length > 0 && <p className="subtle">No measured error yet for {unmeasured.join(", ")}, so exports leave {unmeasured.length > 1 ? "them" : "it"} out.</p>}
     </div>
   );
 }

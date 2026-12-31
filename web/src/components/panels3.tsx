@@ -80,7 +80,7 @@ export function ExportPanel({ ctx }: { ctx: Ctx }) {
       {!ctx.video.synthetic && <RecordingStartPanel ctx={ctx} />}
       <section className="stack" aria-labelledby="ex-h">
         <h3 id="ex-h" className="section-label">Export to the evidence store</h3>
-        <p className="subtle">An export holds counts and speeds with their ranges and full provenance. It never holds images or video.</p>
+        <p className="subtle">An export holds line counts, zone occupancy and speeds with their ranges and full provenance. It never holds images, video or how long anyone stayed.</p>
         {!an ? (
           <Empty>Measure counts first (Counts tab). Exports are built from one analysis.</Empty>
         ) : !preview ? (
@@ -95,7 +95,7 @@ export function ExportPanel({ ctx }: { ctx: Ctx }) {
                 </li>
               ))}
             </ul>
-            {preview.left_out.length > 0 && <div className="notice info"><div>Left out: {preview.left_out.join(" ")}</div></div>}
+            {preview.left_out.length > 0 && <div className="notice info"><div>{preview.left_out.join(" ")}</div></div>}
             {preview.problems.length > 0 && <div className="notice bad"><div>The validator found: {preview.problems.join("; ")}</div></div>}
             <div className="row">
               <button className="btn primary" onClick={doExport} disabled={!preview.would_export}>
