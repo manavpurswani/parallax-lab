@@ -617,7 +617,7 @@ function AnalysisView({ a, ctx }: { a: Analysis; ctx: Ctx }) {
           </div>
         </section>
       )}
-      <p className="subtle num">Analysis {a.analysis_id}</p>
+      <p className="subtle"><span className="num">Analysis {a.analysis_id}</span>{" · "}<a href={`/api/runs/${a.run_id}/analyses/${a.analysis_id}/table.csv`} download>Counts and occupancy as a spreadsheet (CSV)</a></p>
     </>
   );
 }

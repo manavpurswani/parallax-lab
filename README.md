@@ -37,7 +37,7 @@ Press **Open the demo scene** on the first page. It generates a synthetic clip o
 | Add a clip | Clips page | Hash, quality flags (dark, blur, compression, dropped frames), audio removed, source terms recorded, delete-after date |
 | Run | Run tab | Any detector card plus SORT, ByteTrack, OC-SORT or BoT-SORT from Roboflow `trackers`, with every setting. A run record names the clip hash, weights hash, settings, code commit, libraries and hardware |
 | Lines and zones | Lines and zones tab | Counting lines with a visible in/out side, zones, and a ground calibration checked against a known distance |
-| Counts | Counts tab | Crossings, zone occupancy, stays and speeds, each with a range and a status: validated on this clip, validated elsewhere, or unvalidated |
+| Counts | Counts tab | Crossings, zone occupancy, stays and speeds, each with a range and a status: validated on this clip, validated elsewhere, or unvalidated. Counts and occupancy download as a CSV, one row per bucket |
 | Label | Label tab | Keyframe boxes with interpolation, optionally started from a run's boxes. Every save is a new version |
 | Score | Score tab | HOTA, MOTA, IDF1 (computed by `trackers.eval`, TrackEval-compatible), detection precision, recall and AP50 by class and size, and a gallery of failures you can jump to |
 | Compare | Compare tab | Two runs side by side, what differs between them, and whether one setting explains the score change |

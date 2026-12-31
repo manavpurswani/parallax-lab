@@ -213,3 +213,37 @@ def test_unmeasured_occupancy_is_left_out_not_exported(monkeypatch, crossing, cr
     assert pv["would_export"] and any("Occupancy for zone" in x for x in pv["left_out"])
     doc = export.create(crossing_run["run_id"], a["analysis_id"])
     assert not any(s["kind"] == "zone_occupancy" for s in doc["series"])
+
+
+def test_csv_table_holds_aggregates_and_defuses_formulas(crossing, crossing_run):
+    import csv
+    import io
+
+    from fastapi.testclient import TestClient
+
+    from parallax import tables
+    from parallax.server import app
+
+    s = crossing["synthetic"]
+    a = measure.analyze(crossing_run["run_id"], measure.Geometry(
+        lines=[{"id": "L1", "name": "=HYPERLINK(\"x\")", "a": s["line"][0], "b": s["line"][1]}],
+        zones=[{"id": "Z1", "name": "@zone", "polygon": [[400, 60], [600, 60], [600, 300], [400, 300]]}],
+        anchor="center", bucket_s=5))
+    r = TestClient(app, base_url="http://127.0.0.1:4490").get(
+        f"/api/runs/{crossing_run['run_id']}/analyses/{a['analysis_id']}/table.csv")
+    assert r.status_code == 200 and r.headers["content-type"].startswith("text/csv")
+    rows = list(csv.DictReader(io.StringIO(r.text)))
+    assert list(rows[0]) == tables.COLUMNS and not any("dwell" in c for c in tables.COLUMNS)
+    lines = [x for x in rows if x["measure"] == "line_count"]
+    zones = [x for x in rows if x["measure"] == "zone_occupancy"]
+    assert lines and zones
+    assert {x["target_name"] for x in lines} == {"'=HYPERLINK(\"x\")"}
+    assert {x["target_name"] for x in zones} == {"'@zone"}
+    assert all(x["start_utc"] == "" for x in rows)  # synthetic clip, no wall clock
+    total = sum(int(x["value"]) for x in lines)
+    assert total == a["lines"][0]["total"]
+    first = tables.analysis_rows(a, "2026-06-01T10:00:00+02:00")[0]
+    assert first["clip_start_s"] == 0 and first["start_utc"] == "2026-06-01T08:00:00Z"
+    assert tables.safe_cell("-1") == "'-1" and tables.safe_cell(-1) == -1 and tables.safe_cell("ok") == "ok"
+    assert TestClient(app, base_url="http://127.0.0.1:4490").get(
+        f"/api/runs/{crossing_run['run_id']}/analyses/an-nope/table.csv").status_code == 404

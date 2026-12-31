@@ -37,6 +37,7 @@ from . import (
     paths,
     runs,
     synth,
+    tables,
     worldstate,
 )
 from .detectors import ModelUnavailable, availability, load_cards
@@ -487,6 +488,21 @@ def get_analysis(run_id: str, analysis_id: str):
         return measure.get_analysis(_id(run_id), _id(analysis_id))
     except KeyError:
         _err(404, "No such analysis.")
+
+
+@app.get("/api/runs/{run_id}/analyses/{analysis_id}/table.csv")
+def analysis_table(run_id: str, analysis_id: str):
+    try:
+        an = measure.get_analysis(_id(run_id), _id(analysis_id))
+        rec = runs.get_record(_id(run_id))
+    except KeyError:
+        _err(404, "No such analysis.")
+    try:
+        recorded_at = ingest.get_video(rec["video"]["id"]).get("recorded_at")
+    except KeyError:
+        recorded_at = None
+    return Response(tables.analysis_csv(an, recorded_at), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="{an["analysis_id"]}.csv"'})
 
 
 class CalibReq(BaseModel):
