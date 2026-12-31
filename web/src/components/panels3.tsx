@@ -102,6 +102,7 @@ export function ExportPanel({ ctx }: { ctx: Ctx }) {
                 {preview.would_export ? `Export ${preview.series} series` : "Export blocked"}
               </button>
               {made && <a className="btn" href={`/api/exports/${made}.json`} download>Download {made}.json</a>}
+              {made && <a className="btn" href={`/api/exports/${made}.json?redact_hardware=true`} download>Copy for sharing, without hardware</a>}
             </div>
           </>
         )}

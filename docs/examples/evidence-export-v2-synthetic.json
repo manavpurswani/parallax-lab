@@ -401,11 +401,11 @@
       "scipy": "1.18.1"
     },
     "hardware": {
-      "machine": "arm64",
-      "chip": "Apple M4 Pro",
-      "memory_gb": 48,
-      "os": "macOS-26.7.3-arm64-arm-64bit",
-      "python": "3.12.2"
+      "machine": "example",
+      "chip": "example",
+      "memory_gb": "example",
+      "os": "example",
+      "python": "example"
     }
   },
   "gates": [

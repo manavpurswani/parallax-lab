@@ -25,5 +25,5 @@ latency_ms_t4 = 4.4
 params_millions = 33.7
 
 [measured]
-source = "parallax-lab, 2026-12-26, rfdetr 1.14.0, torch 2.16.0, Apple M4 Pro 48 GB. One 640x360 frame at a time through predict(), after 5 warm-up frames, 60 frames."
+source = "parallax-lab, 2026-12-26, rfdetr 1.14.0, torch 2.16.0, Apple M4 Pro laptop. One 640x360 frame at a time through predict(), after 5 warm-up frames, 60 frames."
 fps_mps = 26.7

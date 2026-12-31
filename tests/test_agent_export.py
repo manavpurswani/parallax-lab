@@ -79,6 +79,20 @@ def test_export_passes_gates_and_validates(crossing, crossing_run, tmp_path):
     p = tmp_path / "e.json"
     p.write_text(json.dumps(doc))
     assert export.validate_file(p) == []
+    # local exports keep the real machine description; the sharing copy (HTTP and CLI) replaces it and still validates
+    assert doc["provenance"]["hardware"]["python"] != "redacted"
+    from fastapi.testclient import TestClient
+
+    from parallax.cli import main
+    from parallax.server import app
+
+    shared = TestClient(app, base_url="http://127.0.0.1:4490").get(
+        f"/api/exports/{doc['export_id']}.json", params={"redact_hardware": "true"}).json()
+    assert set(shared["provenance"]["hardware"].values()) == {"redacted"}
+    assert export.validate(shared) == []
+    out = tmp_path / "share.json"
+    assert main(["copy-export", doc["export_id"], str(out), "--redact-hardware"]) == 0
+    assert json.loads(out.read_text())["provenance"]["hardware"] == shared["provenance"]["hardware"]
 
 
 def test_validator_catches_tampering(crossing, crossing_run):

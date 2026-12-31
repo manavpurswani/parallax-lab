@@ -35,7 +35,11 @@ export function Exports() {
                   <td>{fmt.date(e.exported_at)}</td>
                   <td className="num">{e.run_id}</td>
                   <td className="n">{e.series}</td>
-                  <td><a href={`/api/exports/${e.export_id}.json`} download>Download</a></td>
+                  <td>
+                    <a href={`/api/exports/${e.export_id}.json`} download>Download</a>
+                    {" · "}
+                    <a href={`/api/exports/${e.export_id}.json?redact_hardware=true`} download title="Chip, memory and OS build replaced with 'redacted'">For sharing</a>
+                  </td>
                 </tr>
               ))}
             </tbody>

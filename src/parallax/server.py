@@ -638,11 +638,13 @@ def exports():
 
 
 @app.get("/api/exports/{export_id}.json")
-def get_export(export_id: str):
+def get_export(export_id: str, redact_hardware: bool = False):
     try:
         doc = export.get_export(_id(export_id))
     except KeyError:
         _err(404, "No such export.")
+    if redact_hardware:
+        doc = export.redact_hardware(doc)
     return JSONResponse(doc, headers={"Content-Disposition": f'attachment; filename="{export_id}.json"'})
 
 

@@ -57,6 +57,12 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("validate-export", help="check an evidence export file")
     s.add_argument("path")
 
+    s = sub.add_parser("copy-export", help="write a stored export to a file, optionally without hardware details")
+    s.add_argument("export_id")
+    s.add_argument("out")
+    s.add_argument("--redact-hardware", action="store_true",
+                   help="replace chip, memory and OS build with 'redacted' (use for files you share)")
+
     s = sub.add_parser("bench", help="benchmark trackers on MOT17 (non-commercial license)")
     s.add_argument("--accept-license", action="store_true")
     s.add_argument("--detector", default="FRCNN", choices=["FRCNN", "SDP", "DPM"])
@@ -134,6 +140,20 @@ def main(argv: list[str] | None = None) -> int:
             print("\n".join(problems))
             return 1
         print("valid")
+    elif a.cmd == "copy-export":
+        from pathlib import Path
+
+        from .export import get_export, redact_hardware
+
+        try:
+            doc = get_export(a.export_id)
+        except KeyError:
+            print(f"no export {a.export_id}", file=sys.stderr)
+            return 2
+        if a.redact_hardware:
+            doc = redact_hardware(doc)
+        Path(a.out).write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n")
+        print(a.out)
     elif a.cmd == "bench":
         from . import benchmark
 

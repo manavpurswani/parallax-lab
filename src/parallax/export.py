@@ -265,6 +265,19 @@ def get_export(export_id: str) -> dict:
     return read_json(p)
 
 
+def redact_hardware(doc: dict, placeholder: str = "redacted") -> dict:
+    """A copy of an export with the machine description replaced, for files meant to be shared.
+
+    Local exports keep the real chip, memory and OS build: that is useful provenance on your own machine,
+    but it describes your computer, so strip it before publishing a file. The run record hash still lets
+    you match the shared file to the full local run record."""
+    out = json.loads(json.dumps(doc))
+    hw = out.get("provenance", {}).get("hardware")
+    if isinstance(hw, dict):
+        out["provenance"]["hardware"] = {k: placeholder for k in hw}
+    return out
+
+
 def _schema(major: str = "2") -> dict:
     return json.loads((paths.schemas_dir() / SCHEMA_FILES[major]).read_text())
 
