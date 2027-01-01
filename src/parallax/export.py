@@ -227,6 +227,10 @@ def build(run_id: str, analysis_id: str, include_speed: bool = True) -> tuple[di
         "gates": gates,
         "contains_images": False,
     }
+    if video.get("synthetic"):
+        # a synthetic export is a pipeline test and the kind of file that ends up in docs and fixtures:
+        # it never records the computer it ran on
+        doc = redact_hardware(doc, placeholder="not recorded for synthetic clips")
     doc["_skipped"] = skipped
     return doc, gates
 
