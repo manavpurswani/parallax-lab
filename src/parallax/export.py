@@ -216,7 +216,9 @@ def build(run_id: str, analysis_id: str, include_speed: bool = True) -> tuple[di
                         "settings": rec["tracker"]["settings"]},
             "threshold": rec["model"]["threshold"],
             "classes": rec["model"].get("classes"),
-            "geometry": {k: an["geometry"][k] for k in ("lines", "zones", "anchor", "bucket_s")},
+            "geometry": {**{k: an["geometry"][k] for k in ("lines", "zones", "anchor", "bucket_s")},
+                         # analyses made before the rule existed counted every change of side
+                         "count_rule": an["geometry"].get("count_rule", "every_crossing")},
             "calibration": an["geometry"].get("calibration"),
             "code": rec["code"],
             "libraries": rec["libraries"],

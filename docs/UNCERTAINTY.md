@@ -14,11 +14,20 @@ Every count, stay and speed comes with a low and a high value. This page says ex
 
 For each line and each bucket, the count is the number of tracks whose anchor point (bottom centre of the box, or the centre) moved from one side of the drawn segment to the other.
 
+There are two counting rules, chosen per analysis:
+
+- **Once per line** (the default): each track counts at most once per line, in the direction it ended up going. A box that wobbles on the line counts once, and an object that crosses and comes back counts zero.
+- **Every change of side**: every crossing counts, including jitter back and forth.
+
+On public footage with known counts, once per line cut the error of a single line's count from 66% to 37% (people, MOT17) and from 33% to 13% (vehicles, UA-DETRAC). Its weak spot is an identity switch between two objects crossing in opposite directions: their movements cancel. On the synthetic crossing scene, BoT-SORT counts 5 of 8 with this rule and 7 of 8 with every change of side. The numbers are in [COUNT-ACCURACY.md](COUNT-ACCURACY.md). Errors measured on your own labelled clips are pooled only with checks that used the same rule.
+
 - **Low**: the count minus crossings made by low-confidence tracks (mean detection score under 0.5). Those are the crossings most likely to be false.
 - **High**: the count. At the clip level the high end also adds tracks that started or ended within 30 pixels of the line without crossing it, away from the frame edges. A track that dies next to a line is the most common way to miss a crossing.
 - **Measured error**: when other labelled clips exist for the same model and tracker, their relative count errors (minimum and maximum of predicted / true minus 1) widen both ends: low becomes at most count / (1 + worst overcount), high at least count / (1 + worst undercount).
 
 When the true total falls outside the range, the interface says so in red. That is the lab telling you its error model is too optimistic for this footage.
+
+The quick range (low-confidence crossings and near-line track ends, before any measured error) is not a 95% range. On public footage it held the true count on only 43% to 61% of lines, so an unvalidated count also shows, for reference, how the same model and tracker did on that public footage. That reference never turns a count into a validated one, and never reaches an export.
 
 ## Occupancy of a zone
 

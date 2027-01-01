@@ -97,3 +97,16 @@ def test_error_stats():
     st = measure._error_stats({"-1": 5, "0": 90, "1": 5})
     assert st["labelled_frames"] == 100 and st["mean_error"] == 0 and st["sd_error"] == pytest.approx(0.3162, abs=1e-3)
     assert st["error_p05"] == -1 and st["error_p95"] == 0
+
+
+def test_pooled_count_error_only_pools_the_same_counting_rule(monkeypatch):
+    from parallax import measure as m
+
+    base = {"kind": "count", "model": "m", "tracker": "t", "video_id": "v1", "pred_total": 11, "true_total": 10}
+    log = [base, {**base, "count_rule": "once_per_track", "pred_total": 9, "video_id": "v2"}]
+    monkeypatch.setattr(m, "_load_validation", lambda: log)
+    assert m.pooled_count_error("m", "t", rule="every_crossing")["relative_error_max"] == 0.1  # old entries
+    once = m.pooled_count_error("m", "t", rule="once_per_track")
+    assert once["checks"] == 1 and once["relative_error_min"] == -0.1
+    with pytest.raises(ValueError):
+        m.line_events({}, [], "center", [], rule="sometimes")

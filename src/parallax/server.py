@@ -29,6 +29,7 @@ from . import (
     __version__,
     agent,
     benchmark,
+    countcheck,
     evaluate,
     export,
     ingest,
@@ -710,6 +711,14 @@ class BenchRun(BaseModel):
 @app.post("/api/benchmark/mot17/run")
 def bench_run(req: BenchRun):
     return _submit("benchmark", lambda progress: benchmark.run(req.trackers, req.detector, progress=progress))
+
+
+@app.get("/api/countcheck")
+def countcheck_status():
+    """Latest line-count accuracy results on public footage (run with `parallax countcheck`)."""
+    return {"licenses": countcheck.LICENSES,
+            "downloaded": {ds: [x["name"] for x in countcheck.sequences(ds)] for ds in countcheck.TARGET_CLASSES},
+            "results": countcheck.latest()}
 
 
 # ---------- UI ----------

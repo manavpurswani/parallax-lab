@@ -76,6 +76,7 @@ def test_export_passes_gates_and_validates(crossing, crossing_run, tmp_path):
     assert export.validate(doc) == []
     assert doc["contains_images"] is False and doc["source"]["synthetic"] is True
     assert {g["id"] for g in doc["gates"]} == {"terms", "measured_error", "gaps", "calibration"}
+    assert doc["provenance"]["geometry"]["count_rule"] == "once_per_track"
     p = tmp_path / "e.json"
     p.write_text(json.dumps(doc))
     assert export.validate_file(p) == []

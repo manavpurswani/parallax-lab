@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import math
 from collections import defaultdict
+from typing import Literal
 
 import numpy as np
 from pydantic import BaseModel, Field
@@ -46,6 +47,7 @@ class Geometry(BaseModel):
     anchor: str = "bottom_center"
     bucket_s: float = Field(default=60.0, gt=0, le=86400)
     sensitivity_px: float = Field(default=3.0, ge=0, le=50)
+    count_rule: Literal["once_per_track", "every_crossing"] = "once_per_track"
     note: str = Field(default="", max_length=500)
 
 
@@ -64,7 +66,30 @@ def _majority_class(obs) -> int:
     return max(counts, key=counts.get)
 
 
-def line_events(tracks, lines: list[Line], anchor: str, class_names: list[str]) -> list[dict]:
+COUNT_RULES = ("once_per_track", "every_crossing")
+
+
+def _net_events(events: list[dict]) -> list[dict]:
+    """One event per track and line: the direction the track ended up moving across it, or none if it came back."""
+    by: dict[tuple, list] = defaultdict(list)
+    for e in events:
+        by[(e["track"], e["line"])].append(e)
+    out = []
+    for evs in by.values():
+        net = sum(1 if e["direction"] == "in" else -1 for e in evs)
+        if net:
+            want = "in" if net > 0 else "out"
+            out.append(next(e for e in reversed(evs) if e["direction"] == want))
+    return out
+
+
+def line_events(tracks, lines: list[Line], anchor: str, class_names: list[str],
+                rule: str = "every_crossing") -> list[dict]:
+    """Line crossings. `every_crossing` counts each change of side, so a box jittering on the line counts many
+    times; `once_per_track` keeps one crossing per track and line, in the direction of its net movement, and none
+    for a track that crossed and came back. Measured on MOT17 and UA-DETRAC (docs/COUNT-ACCURACY.md)."""
+    if rule not in COUNT_RULES:
+        raise ValueError(f"unknown count rule {rule!r}")
     events = []
     for tid, obs in tracks.items():
         cls = class_names[_majority_class(obs)]
@@ -76,6 +101,8 @@ def line_events(tracks, lines: list[Line], anchor: str, class_names: list[str]) 
                     events.append({"type": "line_cross", "line": line.id, "track": tid, "class": cls,
                                    "direction": "in" if d > 0 else "out", "frame": f1, "t": t1,
                                    "track_confidence": round(mean_conf, 3)})
+    if rule == "once_per_track":
+        events = _net_events(events)
     events.sort(key=lambda e: (e["frame"], e["track"]))
     return events
 
@@ -326,9 +353,12 @@ def _record_validation(entry: dict) -> None:
     write_json(_validation_log_path(), log)
 
 
-def pooled_count_error(model_id: str, tracker: str, exclude_video: str | None = None) -> dict | None:
+def pooled_count_error(model_id: str, tracker: str, exclude_video: str | None = None,
+                       rule: str = "once_per_track") -> dict | None:
+    # entries written before the rule existed used every_crossing
     checks = [e for e in _load_validation() if e.get("kind", "count") == "count" and e["model"] == model_id
-              and e["tracker"] == tracker and e["video_id"] != exclude_video and e["true_total"] > 0]
+              and e["tracker"] == tracker and e["video_id"] != exclude_video and e["true_total"] > 0
+              and e.get("count_rule", "every_crossing") == rule]
     if not checks:
         return None
     rel = [(e["pred_total"] - e["true_total"]) / e["true_total"] for e in checks]
@@ -382,7 +412,7 @@ def analyze(run_id: str, geo: Geometry) -> dict:
     t_end = (frames[-1]["t"] + 1 / fps) if frames else 0.0
     tracks = _tracks_by_id(frames)
 
-    events = line_events(tracks, lines, geo.anchor, class_names)
+    events = line_events(tracks, lines, geo.anchor, class_names, geo.count_rule)
     stays = zone_stays(tracks, zones, geo.anchor, class_names, frange, fps)
     for s in stays:
         events.append({"type": "zone_stay", **s, "t": round(t0 + (s["enter_frame"] - frange[0]) / fps, 4)})
@@ -394,10 +424,11 @@ def analyze(run_id: str, geo: Geometry) -> dict:
     if gt and lines:
         gt_frames, gt_classes, gt_meta = gt
         gt_tracks = _tracks_by_id(gt_frames)
-        gt_events = line_events(gt_tracks, lines, geo.anchor, gt_classes)
+        gt_events = line_events(gt_tracks, lines, geo.anchor, gt_classes, geo.count_rule)
         gt_counts = {"labels": gt_meta, "events": gt_events}
 
-    pooled = pooled_count_error(rec["model"]["model_id"], rec["tracker"]["id"], exclude_video=video["id"])
+    pooled = pooled_count_error(rec["model"]["model_id"], rec["tracker"]["id"], exclude_video=video["id"],
+                                rule=geo.count_rule)
     flags = [f["flag"] for f in video["quality"]["flags"]]
 
     present = sorted({e["class"] for e in events if e["type"] == "line_cross"} |
@@ -440,7 +471,17 @@ def analyze(run_id: str, geo: Geometry) -> dict:
         if pooled:
             total_low = min(total_low, math.floor(pred_total / (1 + pooled["relative_error_max"])))
             total_high = max(total_high, math.ceil(pred_total / (1 + pooled["relative_error_min"])))
+        reference = []
+        if status != "validated":
+            from .countcheck import reference_for
+
+            class_totals: dict[str, int] = defaultdict(int)
+            for sr in out_series:
+                class_totals[sr["class"]] += sr["total"]
+            reference = reference_for(rec["model"]["model_id"], rec["tracker"]["id"], dict(class_totals),
+                                      geo.count_rule)
         line_results.append({
+            "public_reference": reference,
             "line": line.to_dict(), "status": status, "total": pred_total, "low": max(0, total_low),
             "high": total_high, "true_total": true_total,
             "count_error": (pred_total - true_total) if true_total is not None else None,
@@ -523,7 +564,8 @@ def analyze(run_id: str, geo: Geometry) -> dict:
     folder = paths.runs_dir() / safe_id(run_id) / "analyses"
     write_json(folder / f"{analysis_id}.json", doc)
     if gt_counts and lines:
-        _record_validation({"analysis_id": analysis_id, "kind": "count", "run_id": run_id, "video_id": video["id"],
+        _record_validation({"analysis_id": analysis_id, "kind": "count", "count_rule": geo.count_rule,
+                            "run_id": run_id, "video_id": video["id"],
                             "model": rec["model"]["model_id"], "tracker": rec["tracker"]["id"],
                             "pred_total": sum(r["total"] for r in line_results),
                             "true_total": sum(r["true_total"] or 0 for r in line_results),

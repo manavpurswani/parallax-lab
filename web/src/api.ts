@@ -160,6 +160,11 @@ export type Evaluation = {
   conditions: string[];
 };
 
+export type PublicReference = {
+  dataset: string; dataset_name: string; license: string; classes: string[]; count: number; threshold: number;
+  created_at: string; count_rule: string; sequences: number; lines: number; relative_error: number;
+  interval_95: [number, number] | null; quick_range_covered_truth: number; low: number | null; high: number | null;
+};
 export type Point = { bucket: number; start_s: number; end_s: number; value: number; low: number; high: number; true?: number };
 export type LineResult = {
   line: { id: string; name: string; a: number[]; b: number[] };
@@ -171,6 +176,7 @@ export type LineResult = {
   count_error: number | null;
   true_within_range: boolean | null;
   near_line_track_ends: number;
+  public_reference?: PublicReference[];
   series: { class: string; direction: "in" | "out"; points: Point[]; total: number; true_total: number | null }[];
 };
 export type OccPoint = { bucket: number; start_s: number; end_s: number; value: number | null; seconds: number; low?: number; high?: number; true?: number };
@@ -203,6 +209,7 @@ export type Geometry = {
   anchor: "bottom_center" | "center";
   bucket_s: number;
   sensitivity_px?: number;
+  count_rule?: "once_per_track" | "every_crossing";
 };
 
 export type RunRecord = {
@@ -289,6 +296,7 @@ export async function waitForJob(id: string, onProgress: (j: Job) => void, signa
 
 export const fmt = {
   pct: (v: number | null | undefined, d = 1) => (v == null ? "n/a" : `${(v * 100).toFixed(d)}%`),
+  signedPct: (v: number | null | undefined, d = 0) => (v == null ? "n/a" : `${v > 0 ? "+" : v < 0 ? "\u2212" : ""}${Math.abs(v * 100).toFixed(d)}%`),
   num: (v: number | null | undefined, d = 2) => (v == null ? "n/a" : v.toFixed(d)),
   date: (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }),
   day: (iso: string) => new Date(iso + (iso.length === 10 ? "T00:00:00" : "")).toLocaleDateString(undefined, { dateStyle: "medium" }),

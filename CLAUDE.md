@@ -31,7 +31,7 @@ A lab that turns video into structured, measured facts: what is in the scene, wh
 Ingestion of a local file with hashing, detection through a connector, tracker choice, annotated video, zones and lines, then run records, then labelling and evaluation (HOTA, MOTA, IDF1), then calibration and speed, then the evidence-store export, then the world-state stream and simulated agent. ASCII mode is a late, optional extra. This is the quickest project to show something visual, but it matters least for the research engine.
 
 ## Unverified or open
-- Accuracy per second on real footage like the owner's: speed is measured (docs/MODELS.md, Apple M4 Pro, MPS), accuracy needs labelled clips of that footage. Licenses are checked and recorded on each card.
+- Accuracy per second on real footage like the owner's: speed is measured (docs/MODELS.md, Apple M4 Pro, MPS), line-count error on public footage is measured (docs/COUNT-ACCURACY.md: MOT17 people, UA-DETRAC vehicles), but validation on the owner's footage still needs labelled clips of it. Licenses are checked and recorded on each card.
 - Whether supervision covers pose and keypoints directly.
 - Which public camera feeds permit analysis, especially locally.
 - Where the owner can film test clips and with what permissions.

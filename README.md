@@ -53,10 +53,11 @@ Everything in the interface is also in the API (listed at `http://127.0.0.1:4490
 - [World-state stream](docs/WORLDSTATE-FORMAT.md): `parallax.worldstate` v1, newline-delimited JSON
 - [How ranges are computed](docs/UNCERTAINTY.md)
 - [Models, licenses and measured speed](docs/MODELS.md)
+- [Count accuracy on public footage](docs/COUNT-ACCURACY.md): line-count error with 95% intervals on MOT17 (people) and UA-DETRAC (vehicles)
 
 ## Measured so far
 
-On synthetic scenes with known truth (in the test suite): SORT and OC-SORT count all 8 crossings of the crossing scene; ByteTrack and BoT-SORT miss one, and the interface shows the true count outside its range. Speeds on the tilted-ground scene are within 2% of the truth after calibration.
+On synthetic scenes with known truth (in the test suite): SORT and OC-SORT count all 8 crossings of the crossing scene. ByteTrack misses one. BoT-SORT misses three when each track counts once per line (the default), because an identity switch at the line cancels two crossings, and misses one when every change of side counts. The interface shows the true count outside its range in each case. Speeds on the tilted-ground scene are within 2% of the truth after calibration.
 
 MOT17 validation half, public Faster R-CNN detections, frame-weighted over 7 sequences (measured 2026-12-26):
 
@@ -66,6 +67,8 @@ MOT17 validation half, public Faster R-CNN detections, frame-weighted over 7 seq
 | ByteTrack | 0.498 | 0.507 | 0.568 | 234 |
 | SORT | 0.492 | 0.494 | 0.567 | 260 |
 | OC-SORT | 0.483 | 0.483 | 0.562 | 157 |
+
+Line counts on public footage with known truth (RF-DETR Nano with ByteTrack, once per line, measured 2027-01-01): people on MOT17 −14% (95% interval −30% to +4%, 37% error on a single line), vehicles on UA-DETRAC +2% (−2% to +5%, 13% on a single line). Details in [COUNT-ACCURACY.md](docs/COUNT-ACCURACY.md).
 
 These compare trackers on that footage. They say nothing about how a tracker does on yours: label a stretch of your own clip for that.
 

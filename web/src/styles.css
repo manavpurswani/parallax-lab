@@ -266,6 +266,7 @@ code { font-family: var(--font-mono); font-size: 0.86em; color: var(--ink); back
 
 .refusals li { margin: 6px 0; }
 .prose { max-width: 70ch; display: grid; gap: 14px; }
+.card > p, .card > .notice { max-width: 75ch; }
 .prose h2 { margin-top: 10px; }
 .footer { margin: 40px auto 20px; max-width: 1480px; padding: 0 clamp(14px, 3vw, 28px); color: var(--ink-3); font-size: 0.84rem; display: flex; gap: 16px; flex-wrap: wrap; }
 .footer a { color: var(--ink-2); }

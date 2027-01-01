@@ -104,7 +104,7 @@ The lab refuses to write a file when any gate fails, so a file with a failed gat
 
 ### `provenance`
 
-`run_record_sha256` and `analysis_sha256` (hashes of the lab's own files, so a later re-run can be compared), `video_sha256`, `frame_range`, `model` (`id`, `name`, `version`, `weights_sha256`, `license`, `device`), `tracker` (`name`, `version`, `settings`), `threshold`, `classes`, `geometry` (lines, zones, anchor, bucket length), `calibration`, `code` (commit and whether `src/` had uncommitted changes), `libraries`, `hardware`.
+`run_record_sha256` and `analysis_sha256` (hashes of the lab's own files, so a later re-run can be compared), `video_sha256`, `frame_range`, `model` (`id`, `name`, `version`, `weights_sha256`, `license`, `device`), `tracker` (`name`, `version`, `settings`), `threshold`, `classes`, `geometry` (lines, zones, anchor, bucket length, and `count_rule`: `once_per_track` counts each track at most once per line in the direction of its net movement, `every_crossing` counts every change of side; see [UNCERTAINTY.md](UNCERTAINTY.md)), `calibration`, `code` (commit and whether `src/` had uncommitted changes), `libraries`, `hardware`.
 
 `hardware` describes the computer the run used (chip, memory, OS build, Python). Your own local exports keep the real values, because they help explain speed and reproduce a run. Before you share a file, take the copy without them: `parallax copy-export <export_id> out.json --redact-hardware`, or "For sharing" on the Exports page. Every hardware value then reads `redacted`; `run_record_sha256` still ties the copy to the full local run record. The published example uses `example` in their place.
 

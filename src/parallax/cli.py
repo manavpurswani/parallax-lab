@@ -67,6 +67,14 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--accept-license", action="store_true")
     s.add_argument("--detector", default="FRCNN", choices=["FRCNN", "SDP", "DPM"])
 
+    s = sub.add_parser("countcheck", help="line-count error against public ground truth (non-commercial datasets)")
+    s.add_argument("dataset", choices=["mot17", "ua-detrac"])
+    s.add_argument("--model", default="rfdetr-nano")
+    s.add_argument("--tracker", default="bytetrack")
+    s.add_argument("--threshold", type=float, default=0.3)
+    s.add_argument("--device", default="auto")
+    s.add_argument("--accept-license", action="store_true", help="download the dataset if it is missing")
+
     s = sub.add_parser("retention", help="list (or delete with --apply) clips past their delete-after date")
     s.add_argument("--apply", action="store_true")
 
@@ -164,6 +172,29 @@ def main(argv: list[str] | None = None) -> int:
             benchmark.download(True)
         r = benchmark.run(detector=a.detector)
         _print(r["summary"])
+    elif a.cmd == "countcheck":
+        from . import countcheck
+        from .detectors import ModelUnavailable
+
+        lic = countcheck.LICENSES[a.dataset]
+        print(f"{lic['dataset']}: {lic['license']} ({lic['url']}, checked {lic['checked']})", file=sys.stderr)
+        if not countcheck.sequences(a.dataset):
+            if not a.accept_license:
+                print(f"Not downloaded. {lic['license']} is non-commercial; re-run with --accept-license to download "
+                      "it (about 400 MB for MOT17, 1 GB for UA-DETRAC).", file=sys.stderr)
+                return 2
+            if a.dataset == "mot17":
+                countcheck.download_mot17_frames(True)
+            else:
+                countcheck.download_detrac(True, progress=lambda p, m: print(f"{int(p * 100):3d}%  {m}", file=sys.stderr))
+        try:
+            r = countcheck.run(a.dataset, a.model, a.tracker, a.threshold, a.device,
+                               progress=lambda p, m: print(f"\r{int(p * 100):3d}%  {m:<60}", end="", file=sys.stderr))
+        except ModelUnavailable as e:
+            print(f"\nStopped: {e}", file=sys.stderr)
+            return 2
+        print(file=sys.stderr)
+        print(countcheck.table(r))
     elif a.cmd == "retention":
         from .ingest import sweep_retention
 

@@ -2,6 +2,7 @@ import { motion } from "framer-motion";
 import { useEffect, useState } from "react";
 import { api, fmt } from "../api";
 import { useToast } from "../App";
+import { CountAccuracy } from "./CountAccuracy";
 import { JobProgress, useJob } from "./panels";
 
 type Row = { tracker: string; tracker_name: string; sequence: string; conditions: string; frames: number; HOTA: number; MOTA: number; IDF1: number; IDSW: number; tracker_fps: number | null };
@@ -155,6 +156,8 @@ export function Benchmark() {
           <div className="notice warn"><div>{res.caveat}</div></div>
         </section>
       )}
+
+      <CountAccuracy />
     </div>
   );
 }

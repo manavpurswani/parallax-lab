@@ -382,6 +382,13 @@ export function DrawPanel({ ctx }: { ctx: Ctx }) {
           </select>
         </label>
         <label className="field">
+          Count each object
+          <select value={g.count_rule ?? "once_per_track"} onChange={(e) => setGeometry((p) => ({ ...p, count_rule: e.target.value as Geometry["count_rule"] }))}>
+            <option value="once_per_track">Once per line, in the direction it ended up going</option>
+            <option value="every_crossing">Every time it changes side, even jitter</option>
+          </select>
+        </label>
+        <label className="field">
           Count per
           <select value={g.bucket_s} onChange={(e) => setGeometry((p) => ({ ...p, bucket_s: Number(e.target.value) }))}>
             {[5, 10, 30, 60, 300, 900].map((s) => <option key={s} value={s}>{s < 60 ? `${s} seconds` : `${s / 60} min`}</option>)}
@@ -537,6 +544,11 @@ function AnalysisView({ a, ctx }: { a: Analysis; ctx: Ctx }) {
             {l.true_total != null && <span className="range">true {l.true_total}</span>}
           </div>
           {l.true_within_range === false && <div className="notice bad">The true count is outside the range. The error model for this setup is too optimistic here.</div>}
+          {(l.public_reference ?? []).map((r) => (
+            <p key={r.dataset} className="subtle">
+              For reference only: on {r.dataset_name} ({r.sequences} public clips with known counts), this model and tracker counted {fmt.signedPct(r.relative_error)} against the truth{r.interval_95 ? ` (95% interval ${fmt.signedPct(r.interval_95[0])} to ${fmt.signedPct(r.interval_95[1])})` : ""}, and the quick range above held the truth on {fmt.pct(r.quick_range_covered_truth, 0)} of lines.{r.low != null && ` If your footage behaves like that, the true ${r.classes.join(", ")} count is about ${r.low} to ${r.high ?? "?"}.`} Label a minute of your own footage to replace this with a measured range.
+            </p>
+          ))}
           {l.near_line_track_ends > 0 && (
             <p className="subtle">{l.near_line_track_ends} track{l.near_line_track_ends > 1 ? "s" : ""} ended close to the line without crossing. That is a common way to miss a count.</p>
           )}
