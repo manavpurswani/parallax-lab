@@ -223,6 +223,7 @@ await mission("teacher", "Keyboard only at 200% zoom in dark mode: open the demo
 // ---------- 6. Researcher comparing trackers on a benchmark ----------
 await mission("researcher", "Download MOT17 under its license, benchmark every tracker, and reproduce a run", { width: 1440, height: 900 }, async ({ page, notes, snap }) => {
   await page.goto(base + "/#/benchmark");
+  await page.getByRole("heading", { name: "Data and license" }).waitFor(); // the page has loaded its status
   const dl = page.getByRole("button", { name: /Download/ });
   if (await dl.count()) {
     if (!(await dl.isDisabled())) throw new Error("download allowed before accepting the license");
