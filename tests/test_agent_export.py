@@ -80,8 +80,11 @@ def test_export_passes_gates_and_validates(crossing, crossing_run, tmp_path):
     p = tmp_path / "e.json"
     p.write_text(json.dumps(doc))
     assert export.validate_file(p) == []
-    # local exports keep the real machine description; the sharing copy (HTTP and CLI) replaces it and still validates
-    assert doc["provenance"]["hardware"]["python"] != "redacted"
+    # synthetic exports never record the host; the sharing copy (HTTP and CLI) replaces it and still validates
+    assert set(doc["provenance"]["hardware"].values()) == {"not recorded for synthetic clips"}
+    import platform
+
+    assert platform.platform() not in json.dumps(doc) and platform.node() not in json.dumps(doc)
     from fastapi.testclient import TestClient
 
     from parallax.cli import main
@@ -121,6 +124,17 @@ def test_unknown_terms_are_never_exported(crossing):
         a = _analysis(meta, r["run_id"])
         with pytest.raises(export.ExportRefused, match="terms"):
             export.create(r["run_id"], a["analysis_id"])
+        from fastapi.testclient import TestClient
+
+        from parallax.server import app
+
+        client = TestClient(app, base_url="http://127.0.0.1:4490")
+        url = f"/api/runs/{r['run_id']}/analyses/{a['analysis_id']}/table.csv"
+        got = client.get(url)  # unknown terms: a local table is fine, marked as local only
+        assert got.status_code == 200 and "-local-only.csv" in got.headers["content-disposition"]
+        assert "local only" in got.text
+        ingest.update_video(meta["id"], terms=dict(meta["terms"], derived_storage_allowed="no"))
+        assert client.get(url).status_code == 403
     finally:
         ingest.update_video(meta["id"], terms=meta["terms"])
 
@@ -248,3 +262,6 @@ def test_csv_table_holds_aggregates_and_defuses_formulas(crossing, crossing_run)
     assert tables.safe_cell("-1") == "'-1" and tables.safe_cell(-1) == -1 and tables.safe_cell("ok") == "ok"
     assert TestClient(app, base_url="http://127.0.0.1:4490").get(
         f"/api/runs/{crossing_run['run_id']}/analyses/an-nope/table.csv").status_code == 404
+    assert {x["sharing"] for x in rows} == {"source terms allow storing derived counts"}
+    first = tables.analysis_rows(a, None, local_only=True)[0]
+    assert first["sharing"].startswith("local only")

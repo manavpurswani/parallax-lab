@@ -143,3 +143,17 @@ def test_detrac_xml_loader_reads_ignored_regions(tmp_path, monkeypatch):
     import shutil
 
     shutil.rmtree(base)
+
+
+def test_reference_uses_single_line_error_and_flags_other_settings():
+    summ = {"relative_error": 0.02, "interval_95": {"relative_error": [-0.02, 0.05], "sequences": 12, "rough": False},
+            "mean_abs_relative_error_per_line": 0.13, "line_error_p05": -0.2, "line_error_p95": 0.25,
+            "app_range_covers_truth": 0.6, "lines": 84}
+    res = [{"dataset": "ua-detrac", "model": {"model_id": "m"}, "tracker": "bytetrack", "threshold": 0.3,
+            "lines": {"anchor": "bottom_center"}, "created_at": "x", "license": cc.LICENSES["ua-detrac"],
+            "results": {"once_per_track": {"summary": {"all": summ}}}}]
+    ref = cc.reference_for("m", "bytetrack", {"car": 100}, threshold=0.3, anchor="bottom_center", results=res)[0]
+    assert ref["settings_match"] and (ref["low"], ref["high"]) == (80, 125)  # 100/1.25 and 100/0.8
+    other = cc.reference_for("m", "bytetrack", {"car": 100}, threshold=0.5, anchor="center", results=res)[0]
+    assert not other["settings_match"] and other["low"] is None and len(other["mismatch"]) == 2
+    assert cc.reference_for("m", "bytetrack", {"person": 3}, results=res) == []

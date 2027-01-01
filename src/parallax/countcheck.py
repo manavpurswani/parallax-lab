@@ -48,6 +48,8 @@ V_LINES = (0.30, 0.50, 0.70)
 DETECTION_FLOOR = 0.05
 BOOTSTRAP_REPS = 2000
 MIN_SEQUENCES_FOR_INTERVAL = 5  # resampling 3 or 4 clips gives intervals that look precise and are not
+ROUGH_BELOW_SEQUENCES = 10  # a percentile bootstrap over 5 to 9 clusters under-covers: label it rough
+MIN_TRUE_FOR_LINE_ERROR = 5
 
 LICENSES = {
     "mot17": {"dataset": "MOT17 (MOTChallenge), validation half", "license": "CC BY-NC-SA 3.0",
@@ -159,20 +161,39 @@ _DETRAC_IMG = "DETRAC/DETRAC-Images/DETRAC-Images"
 _DETRAC_XML = "DETRAC/DETRAC-Train-Annotations-XML/DETRAC-Train-Annotations-XML"
 
 
+_MAX_BYTES = 64 << 20
+
+
 def _get(url: str, timeout: float = 60) -> tuple[bytes, str]:
+    """GET from huggingface.co (the request starts there; Hugging Face may redirect file downloads to its CDN)."""
     import urllib.request
 
     if not url.startswith("https://huggingface.co/"):
         raise ValueError(f"refusing to fetch {url}")
     req = urllib.request.Request(url, headers={"User-Agent": "parallax-lab"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310 - https to one fixed host
-        return r.read(64 << 20), r.headers.get("Link", "")
+    with urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310 - https, fixed starting host
+        body = r.read(_MAX_BYTES + 1)
+        if len(body) > _MAX_BYTES:
+            raise ValueError(f"{url} is larger than {_MAX_BYTES >> 20} MB")
+        return body, r.headers.get("Link", "")
 
 
-def _tree(path: str) -> list[str]:
+def _write_atomic(path: Path, data: bytes) -> None:
+    tmp = path.with_name(path.name + ".part")
+    tmp.write_bytes(data)
+    tmp.replace(path)
+
+
+def mirror_revision() -> str:
+    """The mirror's current commit, so every file of one download comes from the same, recorded revision."""
+    body, _ = _get("https://huggingface.co/api/datasets/kalyan1729/sentineledgedataset")
+    return json.loads(body)["sha"]
+
+
+def _tree(path: str, revision: str = "main") -> list[str]:
     import re
 
-    url, names = f"https://huggingface.co/api/datasets/kalyan1729/sentineledgedataset/tree/main/{path}", []
+    url, names = f"https://huggingface.co/api/datasets/kalyan1729/sentineledgedataset/tree/{revision}/{path}", []
     while url:
         body, link = _get(url)
         names += [x["path"].rsplit("/", 1)[-1] for x in json.loads(body) if x.get("type") == "file"]
@@ -191,44 +212,52 @@ def download_detrac(accept_license: bool, names=DETRAC_SEQUENCES, progress=None)
     progress = progress or (lambda p, m: None)
     base = _root("ua-detrac")
     (base / "xml").mkdir(parents=True, exist_ok=True)
+    rev = mirror_revision()
     for k, name in enumerate(names):
         if name not in DETRAC_SEQUENCES:
             raise ValueError(f"unknown sequence {name}")
         xml = base / "xml" / f"{name}.xml"
         if not xml.exists():
-            xml.write_bytes(_get(f"{DETRAC_MIRROR}/resolve/main/{_DETRAC_XML}/{name}.xml")[0])
+            _write_atomic(xml, _get(f"{DETRAC_MIRROR}/resolve/{rev}/{_DETRAC_XML}/{name}.xml")[0])
+        last = max(int(f.get("num")) for f in ET.parse(xml).getroot().findall("frame"))
         folder = base / "images" / name
         folder.mkdir(parents=True, exist_ok=True)
-        files = [f for f in _tree(f"{_DETRAC_IMG}/{name}") if re.fullmatch(r"img\d{5}\.jpg", f)]
+        files = [f for f in _tree(f"{_DETRAC_IMG}/{name}", rev) if re.fullmatch(r"img\d{5}\.jpg", f)]
+        if len(files) < last:
+            raise RuntimeError(f"{name}: the mirror lists {len(files)} frames but the labels go to frame {last}")
         todo = [f for f in files if not (folder / f).exists()]
 
         def fetch(f, folder=folder, name=name):
-            data = _get(f"{DETRAC_MIRROR}/resolve/main/{_DETRAC_IMG}/{name}/{f}")[0]
-            tmp = folder / (f + ".part")
-            tmp.write_bytes(data)
-            tmp.replace(folder / f)
+            _write_atomic(folder / f, _get(f"{DETRAC_MIRROR}/resolve/{rev}/{_DETRAC_IMG}/{name}/{f}")[0])
 
         with ThreadPoolExecutor(8) as ex:
             list(ex.map(fetch, todo))
         progress((k + 1) / len(names), f"{name}: {len(files)} frames")
-    write_json(base / "LICENSE-NOTE.json", LICENSES["ua-detrac"] | {"downloaded_at": now_iso(), "mirror": DETRAC_MIRROR})
+    write_json(base / "LICENSE-NOTE.json", LICENSES["ua-detrac"] | {"downloaded_at": now_iso(), "mirror": DETRAC_MIRROR,
+                                                                    "mirror_revision": rev})
     return {"sequences": [s["name"] for s in sequences("ua-detrac")]}
 
 
 # ---------- prediction ----------
 
 def _cache(dataset: str, seq: str, det_info: dict) -> Path:
-    key = f"{det_info['model_id']}-{det_info.get('version', '')}-r{det_info.get('connector_revision', 1)}"
+    weights = (det_info.get("weights_sha256") or "none")[:12]
+    key = (f"{det_info['model_id']}-{det_info.get('version', '')}-r{det_info.get('connector_revision', 1)}"
+           f"-w{weights}-f{DETECTION_FLOOR}")
     return paths.sub("cache", "countcheck", dataset, seq) / f"{key}.npz"
 
 
 def detect_sequence(dataset: str, seq: dict, detector, progress=None) -> tuple[list[np.ndarray], float]:
-    """Detections per frame (cached). Returns rows of x1 y1 x2 y2 score class, and detection fps."""
-    cache = _cache(dataset, seq["name"], detector.info())
+    """Detections per frame (cached). Returns rows of x1 y1 x2 y2 score class, and frames per second including
+    JPEG decoding (None when the cache was written on another device, because that speed is not this one's)."""
+    info = detector.info()
+    cache = _cache(dataset, seq["name"], info)
     if cache.exists():
         z = np.load(cache, allow_pickle=False)
         offs = np.concatenate([[0], np.cumsum(z["counts"])])
-        return [z["rows"][offs[i]:offs[i + 1]] for i in range(len(z["counts"]))], float(z["fps"])
+        same_device = "device" in z.files and str(z["device"]) == str(info.get("device"))
+        return ([z["rows"][offs[i]:offs[i + 1]] for i in range(len(z["counts"]))],
+                float(z["fps"]) if same_device else None)
     out = []
     t0 = time.perf_counter()
     for i, p in enumerate(seq["frames"]):
@@ -243,8 +272,10 @@ def detect_sequence(dataset: str, seq: dict, detector, progress=None) -> tuple[l
             progress(i / len(seq["frames"]), f"{seq['name']}: frame {i + 1} of {len(seq['frames'])}")
     fps = len(out) / max(time.perf_counter() - t0, 1e-9)
     counts = np.array([len(r) for r in out], np.int32)
-    np.savez_compressed(cache, counts=counts, rows=np.concatenate(out) if out else np.zeros((0, 6), np.float32),
-                        fps=np.array(fps))
+    tmp = cache.with_suffix(".tmp.npz")
+    np.savez_compressed(tmp, counts=counts, rows=np.concatenate(out) if out else np.zeros((0, 6), np.float32),
+                        fps=np.array(fps), device=np.array(str(info.get("device"))))
+    tmp.replace(cache)  # a crash mid-write never leaves a cache file that looks complete
     return out, fps
 
 
@@ -307,7 +338,14 @@ def _summary(rows: list[dict]) -> dict:
     t = sum(r["true"] for r in rows)
     p = sum(r["pred"] for r in rows)
     with_truth = [r for r in rows if r["true"] > 0]
+    zero = [r for r in rows if r["true"] == 0]
+    # single-line errors on lines with enough truth for a ratio to mean something
+    enough = [(r["pred"] - r["true"]) / r["true"] for r in rows if r["true"] >= MIN_TRUE_FOR_LINE_ERROR]
     return {"lines": len(rows), "true_total": t, "predicted_total": p,
+            "lines_with_no_truth": len(zero), "predicted_on_lines_with_no_truth": sum(r["pred"] for r in zero),
+            "line_error_p05": round(float(np.percentile(enough, 5)), 4) if len(enough) >= 10 else None,
+            "line_error_p95": round(float(np.percentile(enough, 95)), 4) if len(enough) >= 10 else None,
+            "lines_for_line_error": len(enough),
             "relative_error": round((p - t) / t, 4) if t else None,
             "mean_abs_error_per_line": round(float(np.mean([abs(r["pred"] - r["true"]) for r in rows])), 3) if rows else None,
             "mean_abs_relative_error_per_line": round(float(np.mean([abs(r["pred"] - r["true"]) / r["true"]
@@ -330,15 +368,18 @@ def bootstrap(rows: list[dict], seed: int = 0, reps: int = BOOTSTRAP_REPS) -> di
                                            "method": f"no interval: fewer than {MIN_SEQUENCES_FOR_INTERVAL} clips"}
     rng = np.random.default_rng(seed)
     samples: dict[str, list[float]] = {k: [] for k in keys}
+    dropped = 0
     for _ in range(reps):
         pick = rng.integers(0, len(names), len(names))
         s = _summary([r for i in pick for r in by_seq[names[i]]])
+        dropped += s["relative_error"] is None
         for k in keys:
             if s[k] is not None:
                 samples[k].append(s[k])
     return {k: ([round(float(np.percentile(v, 2.5)), 4), round(float(np.percentile(v, 97.5)), 4)] if v else None)
             for k, v in samples.items()} | {"method": f"percentile bootstrap over sequences, {reps} resamples, seed {seed}",
-                                            "sequences": len(names)}
+                                            "sequences": len(names), "rough": len(names) < ROUGH_BELOW_SEQUENCES,
+                                            "resamples_without_truth": int(dropped)}
 
 
 # ---------- run ----------
@@ -372,7 +413,8 @@ def run(dataset: str, model_id: str = "rfdetr-nano", tracker: str = "bytetrack",
             rows[rule] += seq_rows
             seq_summary[rule] = _summary(seq_rows)
         per_seq.append({"sequence": seq["name"], "condition": seq["condition"], "static_camera": seq["static_camera"],
-                        "frames": len(seq["frames"]), "detect_fps": round(det_fps, 1), "by_rule": seq_summary})
+                        "frames": len(seq["frames"]), "detect_fps": None if det_fps is None else round(det_fps, 1),
+                        "by_rule": seq_summary})
     results = {}
     for rule, rs_all in rows.items():
         groups = {"all": rs_all, "static cameras": [r for r in rs_all if r["static_camera"]],
@@ -408,39 +450,53 @@ def latest(dataset: str | None = None) -> list[dict]:
         d = read_json(p)
         if dataset and d["dataset"] != dataset:
             continue
-        out[(d["dataset"], d["model"]["model_id"], d["tracker"])] = d
+        out[(d["dataset"], d["model"]["model_id"], d["tracker"], d["threshold"])] = d
     return [{**d, "results": {r: {"summary": v["summary"]} for r, v in d["results"].items()}} for d in out.values()]
 
 
-def reference_for(model_id: str, tracker: str, class_totals: dict[str, int],
-                  rule: str = "once_per_track") -> list[dict]:
+def reference_for(model_id: str, tracker: str, class_totals: dict[str, int], rule: str = "once_per_track",
+                  threshold: float | None = None, anchor: str | None = None,
+                  results: list[dict] | None = None) -> list[dict]:
     """How this model and tracker did on public footage with known counts, for the classes on a line.
 
     Public footage is not your footage, so this never validates a count; it is shown beside an unvalidated
-    count as a reference. `low`/`high` turn the count into the true count implied by the 95% interval of
-    the relative error: true = count / (1 + error)."""
+    count as a reference. `low`/`high` come from single lines, not from the pooled total: 90% of benchmark
+    lines (with at least MIN_TRUE_FOR_LINE_ERROR true crossings) had a relative error between line_error_p05
+    and line_error_p95, and true = count / (1 + error). `settings_match` is False when the run's detection
+    threshold or anchor point differs from the benchmark's, and then no range is given."""
+    results = latest() if results is None else results
     out = []
     for ds, targets in TARGET_CLASSES.items():
-        count = sum(v for k, v in class_totals.items() if k in targets)
         if not any(k in targets for k in class_totals):
             continue
-        found = [r for r in latest(ds) if r["model"]["model_id"] == model_id and r["tracker"] == tracker]
+        count = sum(v for k, v in class_totals.items() if k in targets)
+        found = [r for r in results if r["dataset"] == ds and r["model"]["model_id"] == model_id
+                 and r["tracker"] == tracker and rule in r.get("results", {})]
         if not found:
             continue
-        r = found[0]
-        if rule not in r.get("results", {}):
-            continue
+        # prefer a result at the run's own threshold
+        r = next((x for x in found if threshold is not None and abs(x["threshold"] - threshold) < 1e-9), found[-1])
         s = r["results"][rule]["summary"]["all"]
-        iv = s["interval_95"]["relative_error"]
-        lo_e, hi_e = iv if iv else (None, None)
+        bench_anchor = r.get("lines", {}).get("anchor", "bottom_center")
+        mismatch = []
+        if threshold is not None and abs(r["threshold"] - threshold) > 1e-9:
+            mismatch.append(f"detection threshold {r['threshold']} (this run: {threshold})")
+        if anchor is not None and anchor != bench_anchor:
+            mismatch.append(f"anchor {bench_anchor.replace('_', ' ')} (this analysis: {anchor.replace('_', ' ')})")
+        lo_e, hi_e = s.get("line_error_p05"), s.get("line_error_p95")
+        ranged = not mismatch and lo_e is not None and hi_e is not None
         out.append({"dataset": ds, "dataset_name": r["license"]["dataset"], "license": r["license"]["license"],
                     "classes": [k for k in class_totals if k in targets], "count": count,
-                    "threshold": r["threshold"], "created_at": r["created_at"], "count_rule": rule,
-                    "sequences": s["interval_95"]["sequences"], "lines": s["lines"],
-                    "relative_error": s["relative_error"], "interval_95": iv,
+                    "threshold": r["threshold"], "anchor": bench_anchor, "created_at": r["created_at"],
+                    "count_rule": rule, "sequences": s["interval_95"]["sequences"], "lines": s["lines"],
+                    "relative_error": s["relative_error"], "interval_95": s["interval_95"]["relative_error"],
+                    "interval_rough": s["interval_95"].get("rough", True),
+                    "mean_abs_relative_error_per_line": s["mean_abs_relative_error_per_line"],
+                    "line_error_90": [lo_e, hi_e] if lo_e is not None else None,
                     "quick_range_covered_truth": s["app_range_covers_truth"],
-                    "low": None if hi_e is None else (max(0, math.floor(count / (1 + hi_e))) if hi_e > -1 else 0),
-                    "high": None if lo_e is None else (math.ceil(count / (1 + lo_e)) if lo_e > -1 else None)})
+                    "settings_match": not mismatch, "mismatch": mismatch,
+                    "low": (max(0, math.floor(count / (1 + hi_e))) if hi_e > -1 else 0) if ranged else None,
+                    "high": (math.ceil(count / (1 + lo_e)) if lo_e > -1 else None) if ranged else None})
     return out
 
 
@@ -450,10 +506,13 @@ def table(result: dict) -> str:
         out.append(f" count rule: {rule}")
         for g, s in res["summary"].items():
             iv = s["interval_95"]["relative_error"]
-            ivs = f"[{iv[0]:+.1%}, {iv[1]:+.1%}]" if iv else "[too few clips]"
+            ivs = (f"[{iv[0]:+.1%}, {iv[1]:+.1%}]{' rough' if s['interval_95']['rough'] else ''}" if iv
+                   else "[too few clips]")
             out.append(f"  {g:28s} lines {s['lines']:3d}  true {s['true_total']:5d}  pred {s['predicted_total']:5d}  "
                        f"rel.err {s['relative_error']:+.1%} {ivs}  "
-                       f"|err|/line {s['mean_abs_relative_error_per_line']:.1%}  "
+                       f"|err|/line {s['mean_abs_relative_error_per_line']:.1%} "
+                       f"(90% of lines {s['line_error_p05'] or 0:+.0%} to {s['line_error_p95'] or 0:+.0%})  "
+                       f"{s['predicted_on_lines_with_no_truth']} counted on {s['lines_with_no_truth']} empty lines  "
                        f"quick range covers truth {s['app_range_covers_truth']:.0%}")
     return "\n".join(out)
 

@@ -499,11 +499,17 @@ def analysis_table(run_id: str, analysis_id: str):
     except KeyError:
         _err(404, "No such analysis.")
     try:
-        recorded_at = ingest.get_video(rec["video"]["id"]).get("recorded_at")
+        video = ingest.get_video(rec["video"]["id"])
     except KeyError:
-        recorded_at = None
-    return Response(tables.analysis_csv(an, recorded_at), media_type="text/csv; charset=utf-8",
-                    headers={"Content-Disposition": f'attachment; filename="{an["analysis_id"]}.csv"'})
+        video = rec["video"]  # clip deleted since: fall back to the terms recorded with the run
+    recorded_at = video.get("recorded_at")
+    derived = video["terms"].get("derived_storage_allowed", "unknown")
+    if derived == "no":
+        _err(403, "This clip's terms do not allow storing derived data, so the lab will not write a table of it.")
+    local_only = derived != "yes"
+    name = an["analysis_id"] + ("-local-only" if local_only else "")
+    return Response(tables.analysis_csv(an, recorded_at, local_only), media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="{name}.csv"'})
 
 
 class CalibReq(BaseModel):

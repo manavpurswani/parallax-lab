@@ -4,7 +4,8 @@ import { api, fmt } from "../api";
 type Group = {
   lines: number; true_total: number; predicted_total: number; relative_error: number | null;
   mean_abs_relative_error_per_line: number | null; within_10_percent: number | null; app_range_covers_truth: number | null;
-  interval_95: { relative_error: [number, number] | null; sequences: number; method: string };
+  lines_with_no_truth: number; predicted_on_lines_with_no_truth: number; line_error_p05: number | null; line_error_p95: number | null;
+  interval_95: { relative_error: [number, number] | null; sequences: number; method: string; rough?: boolean };
 };
 type Result = {
   dataset: string; created_at: string; tracker: string; threshold: number;
@@ -70,7 +71,7 @@ export function CountAccuracy() {
               <thead>
                 <tr>
                   <th>Data</th><th>Model and tracker</th><th className="n">True</th><th className="n">Counted</th>
-                  <th className="n">Error</th><th className="n">95% interval</th><th className="n" title="Mean absolute error of a single line's count">Per line</th>
+                  <th className="n">Error</th><th className="n">95% interval</th><th className="n" title="Mean absolute error of a single line's count, and the range 9 in 10 lines fell in (lines with at least 5 true crossings)">Per line</th>
                   <th className="n" title="How often the app's quick range for unvalidated counts held the true count">Quick range held truth</th>
                 </tr>
               </thead>
@@ -79,14 +80,20 @@ export function CountAccuracy() {
                   const s = r.results[rule].summary[group];
                   const iv = s.interval_95.relative_error;
                   return (
-                    <tr key={`${r.dataset}-${r.model.model_id}-${r.tracker}`}>
-                      <td>{r.license.dataset.split(",")[0]}<div className="subtle">{s.interval_95.sequences} clips, {s.lines} lines</div></td>
+                    <tr key={`${r.dataset}-${r.model.model_id}-${r.tracker}-${r.threshold}`}>
+                      <td>{r.license.dataset.split(",")[0]}<div className="subtle">{s.interval_95.sequences} clips, {s.lines} lines{s.lines_with_no_truth > 0 ? `; ${s.predicted_on_lines_with_no_truth} counted on ${s.lines_with_no_truth} lines nobody crossed` : ""}</div></td>
                       <td>{r.model.name}, {TRACKER_LABEL[r.tracker] ?? r.tracker}</td>
                       <td className="n">{s.true_total}</td>
                       <td className="n">{s.predicted_total}</td>
                       <td className="n">{fmt.signedPct(s.relative_error)}</td>
-                      <td className="n" style={{ whiteSpace: "nowrap" }}>{iv ? `${fmt.signedPct(iv[0])} to ${fmt.signedPct(iv[1])}` : "n/a"}</td>
-                      <td className="n">{fmt.pct(s.mean_abs_relative_error_per_line, 0)}</td>
+                      <td className="n" style={{ whiteSpace: "nowrap" }}>
+                        {iv ? `${fmt.signedPct(iv[0])} to ${fmt.signedPct(iv[1])}` : "too few clips"}
+                        {iv && s.interval_95.rough && <div className="subtle">rough: under 10 clips</div>}
+                      </td>
+                      <td className="n">
+                        {fmt.pct(s.mean_abs_relative_error_per_line, 0)}
+                        {s.line_error_p05 != null && s.line_error_p95 != null && <div className="subtle" style={{ whiteSpace: "nowrap" }}>9 in 10: {fmt.signedPct(s.line_error_p05)} to {fmt.signedPct(s.line_error_p95)}</div>}
+                      </td>
                       <td className="n">{fmt.pct(s.app_range_covers_truth, 0)}</td>
                     </tr>
                   );

@@ -162,8 +162,10 @@ export type Evaluation = {
 
 export type PublicReference = {
   dataset: string; dataset_name: string; license: string; classes: string[]; count: number; threshold: number;
-  created_at: string; count_rule: string; sequences: number; lines: number; relative_error: number;
-  interval_95: [number, number] | null; quick_range_covered_truth: number; low: number | null; high: number | null;
+  anchor: string; created_at: string; count_rule: string; sequences: number; lines: number; relative_error: number;
+  interval_95: [number, number] | null; interval_rough: boolean; mean_abs_relative_error_per_line: number | null;
+  line_error_90: [number, number] | null; quick_range_covered_truth: number; settings_match: boolean; mismatch: string[];
+  low: number | null; high: number | null;
 };
 export type Point = { bucket: number; start_s: number; end_s: number; value: number; low: number; high: number; true?: number };
 export type LineResult = {

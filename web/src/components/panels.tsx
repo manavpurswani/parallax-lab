@@ -546,7 +546,10 @@ function AnalysisView({ a, ctx }: { a: Analysis; ctx: Ctx }) {
           {l.true_within_range === false && <div className="notice bad">The true count is outside the range. The error model for this setup is too optimistic here.</div>}
           {(l.public_reference ?? []).map((r) => (
             <p key={r.dataset} className="subtle">
-              For reference only: on {r.dataset_name} ({r.sequences} public clips with known counts), this model and tracker counted {fmt.signedPct(r.relative_error)} against the truth{r.interval_95 ? ` (95% interval ${fmt.signedPct(r.interval_95[0])} to ${fmt.signedPct(r.interval_95[1])})` : ""}, and the quick range above held the truth on {fmt.pct(r.quick_range_covered_truth, 0)} of lines.{r.low != null && ` If your footage behaves like that, the true ${r.classes.join(", ")} count is about ${r.low} to ${r.high ?? "?"}.`} Label a minute of your own footage to replace this with a measured range.
+              For reference only: on {r.dataset_name} ({r.sequences} public clips with known counts), this model and tracker counted {fmt.signedPct(r.relative_error)} against the truth overall
+              {r.interval_95 ? ` (95% interval ${fmt.signedPct(r.interval_95[0])} to ${fmt.signedPct(r.interval_95[1])}${r.interval_rough ? ", rough: few clips" : ""})` : ""}, and a single line was off by {fmt.pct(r.mean_abs_relative_error_per_line, 0)} on average. The quick range above held the truth on {fmt.pct(r.quick_range_covered_truth, 0)} of lines.
+              {r.low != null && ` If your footage behaves like that, 9 in 10 single lines would put the true ${r.classes.join(", ")} count between ${r.low} and ${r.high ?? "?"}.`}
+              {!r.settings_match && ` That benchmark used a different ${r.mismatch.join(" and ")}, so it gives no range here.`} Label a minute of your own footage to replace this with a measured range.
             </p>
           ))}
           {l.near_line_track_ends > 0 && (

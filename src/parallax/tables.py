@@ -4,6 +4,9 @@ Only aggregates go in: line counts and time-weighted zone occupancy. Per-object 
 tracks and images are never written. Text cells that a spreadsheet would treat as a formula
 (starting with = + - @ or a tab or carriage return) are prefixed with an apostrophe, so a line named
 "=HYPERLINK(...)" stays text.
+
+The same source-terms rule as exports applies: a clip whose terms forbid storing derived data gets no
+table, and a clip whose terms are unknown gets one marked "local only" in every row and in its file name.
 """
 
 from __future__ import annotations
@@ -13,7 +16,7 @@ import io
 from datetime import UTC, datetime, timedelta
 
 COLUMNS = ["measure", "target_id", "target_name", "class", "direction", "bucket", "clip_start_s", "clip_end_s",
-           "start_utc", "end_utc", "value", "low", "high", "true", "unit", "status", "run_id", "analysis_id"]
+           "start_utc", "end_utc", "value", "low", "high", "true", "unit", "status", "sharing", "run_id", "analysis_id"]
 _FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
 
 
@@ -29,9 +32,11 @@ def _utc(start: datetime | None, offset: float) -> str:
     return (start + timedelta(seconds=offset)).astimezone(UTC).isoformat().replace("+00:00", "Z")
 
 
-def analysis_rows(an: dict, recorded_at: str | None = None) -> list[dict]:
+def analysis_rows(an: dict, recorded_at: str | None = None, local_only: bool = False) -> list[dict]:
     start = datetime.fromisoformat(recorded_at.replace("Z", "+00:00")) if recorded_at else None
-    base = {"run_id": an["run_id"], "analysis_id": an["analysis_id"]}
+    sharing = ("local only: the source's terms do not say derived data may be stored or shared" if local_only
+               else "source terms allow storing derived counts")
+    base = {"run_id": an["run_id"], "analysis_id": an["analysis_id"], "sharing": sharing}
     rows = []
     for ln in an["lines"]:
         for s in ln["series"]:
@@ -65,5 +70,5 @@ def to_csv(rows: list[dict], columns: list[str] = COLUMNS) -> str:
     return buf.getvalue()
 
 
-def analysis_csv(an: dict, recorded_at: str | None = None) -> str:
-    return to_csv(analysis_rows(an, recorded_at))
+def analysis_csv(an: dict, recorded_at: str | None = None, local_only: bool = False) -> str:
+    return to_csv(analysis_rows(an, recorded_at, local_only))

@@ -27,7 +27,7 @@ On public footage with known counts, once per line cut the error of a single lin
 
 When the true total falls outside the range, the interface says so in red. That is the lab telling you its error model is too optimistic for this footage.
 
-The quick range (low-confidence crossings and near-line track ends, before any measured error) is not a 95% range. On public footage it held the true count on only 43% to 61% of lines, so an unvalidated count also shows, for reference, how the same model and tracker did on that public footage. That reference never turns a count into a validated one, and never reaches an export.
+The quick range (low-confidence crossings and near-line track ends, before any measured error) is not a 95% range. On public footage it held the true count on only 43% to 61% of lines, so an unvalidated count also shows, for reference, how the same model and tracker did on that public footage, with the range of true counts that 9 in 10 single benchmark lines would imply (none when the detection threshold or anchor differs from the benchmark's). That reference never turns a count into a validated one, and never reaches an export.
 
 ## Occupancy of a zone
 

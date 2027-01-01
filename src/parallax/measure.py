@@ -84,7 +84,7 @@ def _net_events(events: list[dict]) -> list[dict]:
 
 
 def line_events(tracks, lines: list[Line], anchor: str, class_names: list[str],
-                rule: str = "every_crossing") -> list[dict]:
+                rule: str = "once_per_track") -> list[dict]:
     """Line crossings. `every_crossing` counts each change of side, so a box jittering on the line counts many
     times; `once_per_track` keeps one crossing per track and line, in the direction of its net movement, and none
     for a track that crossed and came back. Measured on MOT17 and UA-DETRAC (docs/COUNT-ACCURACY.md)."""
@@ -434,6 +434,7 @@ def analyze(run_id: str, geo: Geometry) -> dict:
     present = sorted({e["class"] for e in events if e["type"] == "line_cross"} |
                      ({e["class"] for e in gt_counts["events"]} if gt_counts else set()))
     line_results = []
+    bench = None
     for line in lines:
         series, n_buckets = _bucketize_line(events, line.id, t0, t_end, geo.bucket_s, present)
         crossed_tracks = {e["track"] for e in events if e["type"] == "line_cross" and e["line"] == line.id}
@@ -473,13 +474,17 @@ def analyze(run_id: str, geo: Geometry) -> dict:
             total_high = max(total_high, math.ceil(pred_total / (1 + pooled["relative_error_min"])))
         reference = []
         if status != "validated":
-            from .countcheck import reference_for
+            from .countcheck import latest, reference_for
+
+            if bench is None:
+                bench = latest()  # read the benchmark files once per analysis
 
             class_totals: dict[str, int] = defaultdict(int)
             for sr in out_series:
                 class_totals[sr["class"]] += sr["total"]
             reference = reference_for(rec["model"]["model_id"], rec["tracker"]["id"], dict(class_totals),
-                                      geo.count_rule)
+                                      geo.count_rule, threshold=rec["model"]["threshold"], anchor=geo.anchor,
+                                      results=bench)
         line_results.append({
             "public_reference": reference,
             "line": line.to_dict(), "status": status, "total": pred_total, "low": max(0, total_low),
