@@ -1,15 +1,15 @@
 {
   "format": "parallax.evidence-export",
   "version": "2.0.0",
-  "export_id": "ex-20261227-143918-d2fa89",
-  "exported_at": "2026-12-27T14:39:18Z",
+  "export_id": "ex-20270101-103615-6484a8",
+  "exported_at": "2027-01-01T10:36:15Z",
   "producer": {
     "name": "parallax-lab",
     "version": "0.1.0",
-    "commit": "485015b1c88616fff754a1179f9232122b5b412c"
+    "commit": "388089c74f95af2aab585c9f5664b73209cc7974"
   },
-  "run_id": "run-20261227-143918-6d1f4c",
-  "analysis_id": "an-20261227-143918-b6ef72",
+  "run_id": "run-20270101-103615-80dfea",
+  "analysis_id": "an-20270101-103615-805d5a",
   "source": {
     "video_sha256": "944bf770cbfab5577704af52223b5d5f23c50456b9a74dda2de43ccd39d53f11",
     "stream_id": null,
@@ -17,7 +17,7 @@
     "origin": "Generated on this computer by parallax-lab's synthetic scene generator",
     "owner": "You (generated locally, no third-party content)",
     "terms": "No third-party rights. Code is MIT licensed; the frames are drawn by the lab.",
-    "terms_checked": "2026-12-27",
+    "terms_checked": "2027-01-01",
     "analysis_allowed": "yes",
     "derived_storage_allowed": "yes",
     "license": "MIT",
@@ -315,8 +315,8 @@
     "condition_mismatch": false
   },
   "provenance": {
-    "run_record_sha256": "ebdf28a9adfbcb27081c56961be31c1e7de7672de03a88b7de836a58e7ed7d9c",
-    "analysis_sha256": "6ba74487f86ba461d673fcf2ffb5c2abc553af45ff6e2bada66f8100c0a588e7",
+    "run_record_sha256": "49164e5a0de58cb5e077105308dd06281102b3c0c202595f054bbe2850531e59",
+    "analysis_sha256": "81c69ba83342a9856a442bd8c76e65668d25ae419d5eb498c4099c58c944525e",
     "video_sha256": "944bf770cbfab5577704af52223b5d5f23c50456b9a74dda2de43ccd39d53f11",
     "frame_range": [
       0,
@@ -382,12 +382,13 @@
         }
       ],
       "anchor": "center",
-      "bucket_s": 5.0
+      "bucket_s": 5.0,
+      "count_rule": "once_per_track"
     },
     "calibration": null,
     "code": {
       "parallax_lab": "0.1.0",
-      "commit": "485015b1c88616fff754a1179f9232122b5b412c",
+      "commit": "388089c74f95af2aab585c9f5664b73209cc7974",
       "uncommitted_changes_in_src": false
     },
     "libraries": {
@@ -412,7 +413,7 @@
     {
       "id": "terms",
       "passed": true,
-      "detail": "Terms allow analysis and storing derived counts (checked 2026-12-27)."
+      "detail": "Terms allow analysis and storing derived counts (checked 2027-01-01)."
     },
     {
       "id": "measured_error",
